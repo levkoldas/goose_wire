@@ -1,0 +1,607 @@
+{
+  "schema": "goose.source-attribution/1",
+  "component_group": "utf8-hash",
+  "hash_algorithm": "sha256",
+  "path_base": "repository_root",
+  "upstream_bytes_policy": "Preserved byte-for-byte downloads; no line-ending normalization, HTML extraction, replacement-decoding, or header-only substitutes. notice.txt is upstream README.md renamed only to keep attribution assets non-Markdown.",
+  "revision_policy": "RFC numbers identify fixed published specifications. SipHash is pinned to an exact git commit. Bit Twiddling Hacks has no advertised VCS revision; the complete retrieved source is content-addressed and retrieval-dated rather than given an invented revision. UTF-8 stress data carries the upstream 2015-08-28 date and exact bytes pin.",
+  "proof": {
+    "status": "not_run",
+    "reason": "Only downloads, provenance discovery and vector extraction were performed during this assignment. No native build, test, linter, formatter or runner execution was performed. Lock presence is not algorithm conformance evidence.",
+    "command": [
+      "python3",
+      "source-attribution/utf8-hash/runner.py",
+      "--goose",
+      "<native-goose-path>",
+      "--out",
+      "<report-json-path>"
+    ],
+    "passed_requires": "runner native subprocesses complete with successful assertions and zero returncodes; evidence includes commands, source hashes, compiler hash, generated helper/harness hashes and vector counts."
+  },
+  "components": [
+    {
+      "id": "utf8-scalar-and-utf16-ordering",
+      "implementation_origin": "original_implementation_of_specifications",
+      "origin_evidence": "Local code explicitly cites RFC 3629 and implements scalar decoding/encoding by ranges and bit extraction, not an imported UTF-8 DFA/table. No external scalar implementation is identified in the source. This is source-level attribution, not an attestation of undocumented author history.",
+      "upstream": [
+        {
+          "revision": "RFC 3629, November 2003",
+          "url": "https://www.rfc-editor.org/rfc/rfc3629.txt",
+          "path": "source-attribution/utf8-hash/upstream/rfc/rfc3629.txt",
+          "sha256": "a2a3a39457d30420c812f87a38cc2b9194832f6982ef17e619de7d816879d6a6",
+          "license": "LicenseRef-RFC3629-Section18-Copyright-Statement"
+        },
+        {
+          "revision": "RFC 2781, February 2000",
+          "url": "https://www.rfc-editor.org/rfc/rfc2781.txt",
+          "path": "source-attribution/utf8-hash/upstream/rfc/rfc2781.txt",
+          "sha256": "e3fed703a962e1e8a1740fef500d1908df3eca2d80de8bad012835f0ae75b502",
+          "license": "LicenseRef-RFC2781-Full-Copyright-Statement"
+        },
+        {
+          "revision": "RFC 8259, December 2017",
+          "url": "https://www.rfc-editor.org/rfc/rfc8259.txt",
+          "path": "source-attribution/utf8-hash/upstream/rfc/rfc8259.txt",
+          "sha256": "61a5378f4255c720beb2a4b4a63b29540147c140f36988bf086291989b4cd2d7",
+          "license": "LicenseRef-IETF-Trust-Legal-Provisions; Code Components Simplified BSD"
+        },
+        {
+          "revision": "RFC 8785, June 2020",
+          "url": "https://www.rfc-editor.org/rfc/rfc8785.txt",
+          "path": "source-attribution/utf8-hash/upstream/rfc/rfc8785.txt",
+          "sha256": "63d52294eb0e3f0014174288186d388b4ddbf2c67d1ce8af1d9726eb0c3ab240",
+          "license": "LicenseRef-IETF-Trust-Legal-Provisions; Code Components Simplified BSD"
+        },
+        {
+          "revision": "2015-08-28; Last-Modified Fri, 28 Aug 2015 17:41:21 GMT",
+          "url": "https://www.cl.cam.ac.uk/~mgk25/ucs/examples/UTF-8-test.txt",
+          "path": "source-attribution/utf8-hash/upstream/UTF-8-test.txt",
+          "sha256": "b51cfe9a8d2689c90b10a13a3624092d546e0837c6ff835b6e5d713c5749c8c6",
+          "license": "CC-BY-4.0",
+          "author": "Markus Kuhn",
+          "license_path": "source-attribution/utf8-hash/upstream/CC-BY-4.0.txt",
+          "role": "independent_vector_source_not_runtime_implementation"
+        },
+        {
+          "revision": "Creative Commons Attribution 4.0 International legal code",
+          "url": "https://creativecommons.org/licenses/by/4.0/legalcode.txt",
+          "path": "source-attribution/utf8-hash/upstream/CC-BY-4.0.txt",
+          "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+          "license": "CC-BY-4.0"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/unicode.goose",
+          "symbols": [
+            "scan_scalar",
+            "validate",
+            "append_scalar",
+            "UTF16Cursor",
+            "next_unit",
+            "compare_utf16",
+            "json_string_size",
+            "append_json_string_validated"
+          ]
+        },
+        {
+          "path": "goose_wire/model.goose",
+          "symbols": [
+            "is_scalar"
+          ]
+        }
+      ],
+      "modifications": [
+        "Arithmetic: scan_scalar checks offset, remaining bytes, continuation-byte range, minimum value and Unicode scalar membership before advancing; 1..4 byte RFC 3629 sequences only. No replacement decoding or surrogate acceptance.",
+        "Arithmetic: append_scalar emits shortest-form UTF-8 directly from u32; next_unit computes supplementary UTF-16 surrogate pairs by subtracting 0x10000 and splitting ten-bit fields (RFC 2781 section 2.1).",
+        "Ordering: compare_utf16 is code-unit lexicographic ordering for already validated text (RFC 8785 section 3.2.3), not UTF-8 byte order, scalar order, normalization or locale collation.",
+        "Tables: no imported UTF-8 DFA, Unicode classification table, or generated scalar table; scalar validity is <=0x10FFFF excluding D800..DFFF. Unicode noncharacters remain valid.",
+        "Ownership: bounded borrowed byte slices and caller-owned append buffers; cursor stores one pending UTF-16 unit and no heap allocation; validate skips only complete eight-byte ASCII blocks.",
+        "JSON string helpers are original implementations of RFC 8259 section 7 escaping with checked size accumulation, caller admission and append operations.",
+        "Vector adaptation: preserve the complete upstream stress file as raw bytes, including invalid UTF-8; normalized JSON extracts 71 single-line numbered quoted payloads with exact source offsets. Expected acceptance/scalars are added from RFC 3629, not upstream rendering suggestions; remaining multiline vector/layout data stays in the raw snapshot."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/utf8-hash/utf8-cases.json",
+          "sha256": "fdd79866a4d5f36d9dd63458ab48af49de7ab4bbe04595f02044c4d10a81add1",
+          "count": 71,
+          "format": "JSON cases array; explicit byte hex and expected values"
+        }
+      ],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "Pinned vectors executed against native component symbols; actual emitted derive helpers compiled; native regression programs run only when explicitly invoked.",
+          "symbols": [],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/encode_test.goose",
+          "kind": "native-regression",
+          "coverage": "U+10000 append/validate/UTF-16 ordering; overlong NUL, surrogate, out-of-range and truncated input rejection.",
+          "symbols": [
+            "main"
+          ],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/scanner_test.goose",
+          "kind": "native-regression",
+          "coverage": "Scalar/block parser agreement at all split positions including non-ASCII, surrogate, controls and escape boundaries.",
+          "symbols": [
+            "compare",
+            "splits",
+            "main"
+          ],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/json_test.goose",
+          "kind": "source-cited-regression",
+          "coverage": "Source contains overlong, surrogate, >U+10FFFF, isolated continuation and split-sequence cases; not separately invoked by this runner.",
+          "symbols": [],
+          "status": "not_run"
+        }
+      ]
+    },
+    {
+      "id": "utf8-json-ascii-swar",
+      "implementation_origin": "adapted_upstream_code_expressions",
+      "origin_evidence": "goose_wire/unicode.goose explicitly attributes Anderson Bit Twiddling Hacks; zero_byte is the haszero subtraction expression widened to 64 bits; json_ascii_block also uses hasless and hasvalue patterns.",
+      "upstream": [
+        {
+          "revision": "content-addressed upstream snapshot retrieved 2026-11-15; no upstream VCS revision advertised",
+          "url": "https://graphics.stanford.edu/~seander/bithacks.html",
+          "path": "source-attribution/utf8-hash/upstream/bithacks.html",
+          "sha256": "e0512583dfeecaca042064a38f4f2050f59fbb60a07ccc209de302613f5dcf69",
+          "license": "LicenseRef-BitTwiddlingHacks-PublicDomain-Code-Copyrighted-Text",
+          "license_notice": "Individual snippets public domain unless noted; aggregate descriptions copyright 1997-2005 Sean Eron Anderson, no warranty.",
+          "sections": [
+            "ZeroInWord",
+            "ValueInWord",
+            "HasLessInWord"
+          ],
+          "authors": [
+            "Sean Eron Anderson",
+            "Juha Jarvi (hasless attribution)",
+            "Alan Mycroft (1987 haszero attribution)"
+          ]
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/unicode.goose",
+          "symbols": [
+            "zero_byte",
+            "json_ascii_block",
+            "validate"
+          ]
+        }
+      ],
+      "modifications": [
+        "Arithmetic translation: widen haszero constants from 0x01010101/0x80808080 to explicit u64 eight-byte constants and return a boolean nonzero predicate.",
+        "Arithmetic specialization: hasless threshold 0x20 plus ASCII high-bit mask and hasvalue XOR masks for quote 0x22/backslash 0x5C classify eight JSON-safe ASCII bytes. Borrow propagation is used only for any-match rejection, never per-lane positions or counts.",
+        "Ownership/bounds: explicit binary::range_ok guard and little-endian eight-byte load; never reads padding or beyond the supplied slice. No SIMD implementation or padded-input precondition.",
+        "Tables: no copied lookup table; masks are repeated byte constants.",
+        "Upstream supplies expressions and explanation, not a preserved executable vector corpus; runner adds exhaustive isolated-lane 8*256 cases and adjacent-lane 7*256*256 cases against scalar JSON-safe predicates."
+      ],
+      "preserved_vectors": [],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "Pinned vectors executed against native component symbols; actual emitted derive helpers compiled; native regression programs run only when explicitly invoked.",
+          "symbols": [],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/scanner_test.goose",
+          "kind": "native-regression",
+          "coverage": "All 256 values in each lane, short/negative offsets and bounded scalar/block equivalence.",
+          "symbols": [
+            "main",
+            "compare",
+            "splits"
+          ],
+          "status": "not_run"
+        }
+      ]
+    },
+    {
+      "id": "siphash-2-4",
+      "implementation_origin": "reference_algorithm_translation_with_original_streaming_and_host_glue",
+      "origin_evidence": "Round order, rotation constants, initialization constants, two compression rounds, four finalization rounds and 0xFF finalization agree structurally with official siphash.c 64-bit mode. Conservatively attributed as a reference-algorithm translation, not claimed independent. The pinned commit is the exact audited reference snapshot; original import revision/authorship is not established by local history.",
+      "upstream": [
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/siphash.c",
+          "path": "source-attribution/utf8-hash/upstream/siphash/siphash.c",
+          "sha256": "94b6c1f3a24072a8a5afc4fea7fb9e95c5fc2e99657b6b712d991029ffdaa88c",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "siphash.c",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        },
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/siphash.h",
+          "path": "source-attribution/utf8-hash/upstream/siphash/siphash.h",
+          "sha256": "30d4269093e5886cb9e7ea826899ef02daddac682e73c335c53dd748b9e20bfb",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "siphash.h",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        },
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/test.c",
+          "path": "source-attribution/utf8-hash/upstream/siphash/test.c",
+          "sha256": "1cb4c4941bc09f18880dd208d18dea5cb1374c83b7460ac5744ed7be30cb7441",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "test.c",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        },
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/vectors.h",
+          "path": "source-attribution/utf8-hash/upstream/siphash/vectors.h",
+          "sha256": "212c44114a63c6d84710b8627f3bc5ce155698accf2ea7bbff1c4b69c9f48d31",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "vectors.h",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        },
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/LICENSE_CC0",
+          "path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0",
+          "sha256": "5537d4d10b76b81b6e8dfd8b644480a4b1efa332fbb0cdb61126c5be781ef7b4",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "LICENSE_CC0",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        },
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/README.md",
+          "path": "source-attribution/utf8-hash/upstream/siphash/notice.txt",
+          "sha256": "8ece505c9a72eee0d9c2659f7d2c3477c6552658890e0d5889a5fa1433c66d11",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "README.md",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/siphash.goose",
+          "symbols": [
+            "State",
+            "rotate",
+            "round",
+            "begin",
+            "word",
+            "byte",
+            "finish",
+            "hash24",
+            "install_host_key",
+            "ensure_host_key",
+            "host_hash"
+          ]
+        }
+      ],
+      "modifications": [
+        "Arithmetic: explicit wrapping u64 Goose state and rotations implement SipHash-2-4-64 only; no configurable rounds, 128-bit SipHash output, HalfSipHash or debug tracing.",
+        "Input handling: replace C full-word loop/fallthrough tail switch with incremental byte accumulation; compress every eight bytes; finish combines remaining tail with (length & 255)<<56. Input and key byte order remain little-endian.",
+        "Output: return a u64 instead of writing eight output bytes; normalized vectors preserve official little-endian bytes and supply their u64 interpretation.",
+        "Ownership: worker-local immutable host secret installation and nonsecret binding identity; host entropy sourced by secure_random, no secret getter; host_hash work-admission callback runs before bounded byte steps. These wrappers are local integration, not upstream code.",
+        "Tables/vectors: no algorithm tables; preserve entire official vectors.h, test.c and implementation/license. Extract all 64 vectors_sip64 rows with exact key/input construction from test.c; local known_vectors currently covers only lengths 0..16, so runner independently covers 0..63."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/utf8-hash/siphash24-vectors.json",
+          "sha256": "6a98b3ccc89b2104433e3c4cd4e8606d03f91f30cceb41a25f19c13e44d3c558",
+          "count": 64,
+          "format": "JSON cases array; explicit byte hex and expected values"
+        }
+      ],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "Pinned vectors executed against native component symbols; actual emitted derive helpers compiled; native regression programs run only when explicitly invoked.",
+          "symbols": [],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/name_index_test.goose",
+          "kind": "native-regression",
+          "coverage": "Seventeen official known answers plus collision/probe budgets, duplicate equivalence, table growth, retained spans and binding checks.",
+          "symbols": [
+            "known_vectors",
+            "collisions_and_probe_budget",
+            "offset_growth",
+            "suspension_bindings"
+          ],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/name_index_host_test.goose",
+          "kind": "native-regression",
+          "coverage": "Explicit no-entropy sort profile; native entropy and worker-local key binding.",
+          "symbols": [
+            "declared_no_entropy",
+            "native_host_key",
+            "native_worker"
+          ],
+          "status": "not_run"
+        }
+      ]
+    },
+    {
+      "id": "fnv1a64-and-derived-field-lookup",
+      "implementation_origin": "original_implementation_of_specification_and_original_bounded_table_construction",
+      "origin_evidence": "The FNV loop is the specification recurrence, not the RFC C API/context implementation. derive/lookup.goose cites gperf and CMPH CHD as conceptual descriptions; local implementation uses its own bounded displacement construction and exact sorted fallback. No gperf/CMPH source implementation is identified or represented as copied.",
+      "upstream": [
+        {
+          "revision": "RFC 9923, February 2026",
+          "url": "https://www.rfc-editor.org/rfc/rfc9923.txt",
+          "path": "source-attribution/utf8-hash/upstream/rfc/rfc9923.txt",
+          "sha256": "4cc36c4dd85fdc1e4b1a5eece764d20bbd81454ee41d5f6d6ca7e62812a3c213",
+          "license": "LicenseRef-IETF-Trust-Legal-Provisions (document); BSD-3-Clause (source code in section 8, terms in fnv-private.h)"
+        }
+      ],
+      "conceptual_references": [
+        {
+          "url": "https://www.gnu.org/software/gperf/manual/html_node/Description.html",
+          "role": "source-comment conceptual reference, not copied implementation or runtime dependency"
+        },
+        {
+          "url": "https://cmph.sourceforge.net/chd.html",
+          "role": "source-comment conceptual reference, not copied implementation or runtime dependency"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "derive/lookup.goose",
+          "symbols": [
+            "SEED1",
+            "SEED2",
+            "hash",
+            "build",
+            "helpers",
+            "emit",
+            "Table",
+            "Tables"
+          ]
+        },
+        {
+          "path": "derive/input.goose",
+          "symbols": [
+            "digest"
+          ]
+        }
+      ],
+      "modifications": [
+        "Arithmetic: u64 xor-then-multiply by 1099511628211 modulo 2^64; SEED1/digest use standard 14695981039346656037 basis. SEED2=7809847782465536322 and xor-displacement are local nonstandard initial states; do not label those instances standard-basis FNV known answers.",
+        "Table construction: configurable defaults linear <=8 accepted names, balanced length/reverse-byte comparison tree for 9..64, displacement above 64; initial power-of-two capacity at least twice accepted names, not minimal perfect hashing.",
+        "Tables: bucket order decreases size with index tie-break; second seed xor attempt; at most 1024 displacement attempts per bucket per capacity, one doubling, 262144 counted name work shared across capacities, plus graph charging; exhaustion retains exact sorted fallback.",
+        "Equality: generated matcher verifies candidate bytes exactly, including aliases. Length, suffix and hash values never establish identity. Generated field_hash admits runtime workspace work; field_compare charges the shorter length plus one.",
+        "Ownership: compile-time buffers belong to generator Tables/Plan; emitted displacement/slot arrays are immutable constants; runtime hashing takes borrowed name slices and caller workspace. No runtime key-sized table allocation by generated matching.",
+        "Preserve full RFC 9923 including reference implementation, explicit BSD code license and official section 8.3 test data. Normalized vectors preserve four string and four NUL-inclusive block answers, including non-UTF8 bytes; runner also compiles the helpers emitted by the actual native generator."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/utf8-hash/fnv1a64-vectors.json",
+          "sha256": "dd0c69ef6c13ae4b52e6ad9b524a4b98c9daa157a16b485279a13fa7fa29bc18",
+          "count": 8,
+          "format": "JSON cases array; explicit byte hex and expected values"
+        }
+      ],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "Pinned vectors executed against native component symbols; actual emitted derive helpers compiled; native regression programs run only when explicitly invoked.",
+          "symbols": [],
+          "status": "not_run"
+        },
+        {
+          "path": "derive/derive_test.goose",
+          "kind": "native-regression",
+          "coverage": "digest hello known answer and lookup thresholds 8/9/64/65/129 with candidate slot checks or declared fallback.",
+          "symbols": [
+            "test_literals",
+            "test_lookup_thresholds"
+          ],
+          "status": "not_run"
+        }
+      ]
+    },
+    {
+      "id": "dynamic-name-index",
+      "implementation_origin": "original_table_and_ownership_integration_using_attributed_siphash",
+      "origin_evidence": "No external table implementation is cited in name_index.goose. The local table uses scalar single-slot probing and a one-byte fingerprint, not an imported SIMD/group-probing implementation.",
+      "upstream": [
+        {
+          "revision": "32d067603b93b47828700880649198e0bfbbcffa",
+          "url": "https://raw.githubusercontent.com/veorq/SipHash/32d067603b93b47828700880649198e0bfbbcffa/siphash.c",
+          "path": "source-attribution/utf8-hash/upstream/siphash/siphash.c",
+          "sha256": "94b6c1f3a24072a8a5afc4fea7fb9e95c5fc2e99657b6b712d991029ffdaa88c",
+          "license": "CC0-1.0 (selected upstream option)",
+          "upstream_path": "siphash.c",
+          "license_path": "source-attribution/utf8-hash/upstream/siphash/LICENSE_CC0"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/name_index.goose",
+          "symbols": [
+            "configure_host_key",
+            "configure_test_host_key",
+            "bind",
+            "hash",
+            "compare",
+            "linear",
+            "sorted",
+            "flat",
+            "check"
+          ]
+        }
+      ],
+      "modifications": [
+        "Arithmetic/tables: <=8 names use linear pair comparisons; explicit BoundedSort profile uses bottom-up merge sort; HostSecret profile uses power-of-two linear probing at <=75 percent load, high-seven-bit fingerprint with occupied high bit, low-bit starting bucket and exact name equality.",
+        "Bounds/work: capacity arithmetic and scratch growth are pre-admitted; every hash byte, table initialization, probe and equality comparison is charged; exhaustion is an error, never absence.",
+        "Ownership: controls and token indexes reuse caller workspace scratch; document bytes live in a separate owner; retain token offsets instead of pointers across growth; restore workspace mark after duplicate checking.",
+        "Host binding: immutable worker secret identity persists across suspended operation; no implicit fallback on entropy failure, only explicit bounded sort. Hashes do not establish sort order or Unicode normalization."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/utf8-hash/siphash24-vectors.json",
+          "sha256": "6a98b3ccc89b2104433e3c4cd4e8606d03f91f30cceb41a25f19c13e44d3c558",
+          "count": 64,
+          "format": "JSON cases array; explicit byte hex and expected values"
+        }
+      ],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "Pinned vectors executed against native component symbols; actual emitted derive helpers compiled; native regression programs run only when explicitly invoked.",
+          "symbols": [],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/name_index_test.goose",
+          "kind": "native-regression",
+          "coverage": "Promotion 8/9, 75 percent growth boundaries, decoded-equivalent names, fixture collisions, exact key-work/scratch limits and offset stability.",
+          "symbols": [
+            "promotion_and_growth",
+            "decoded_names",
+            "collisions_and_probe_budget",
+            "offset_growth"
+          ],
+          "status": "not_run"
+        },
+        {
+          "path": "goose_wire/name_index_host_test.goose",
+          "kind": "native-regression",
+          "coverage": "Native host key and independent worker initialization; bounded sort avoids key initialization.",
+          "symbols": [
+            "main"
+          ],
+          "status": "not_run"
+        }
+      ]
+    },
+    {
+      "id": "sha256-and-framed-generator-identity",
+      "implementation_origin": "original_implementation_of_specification_with_original_length_framing",
+      "origin_evidence": "derive/hash.goose explicitly cites FIPS 180-4 sections 4.1.2, 4.2.2, 5.1.1 and 6.2. Its Goose state, update and finish APIs implement those specification operations; no imported SHA implementation or historical upstream import revision is identified. NIST snapshots below are the exact specification/vector references, not an invented code-import history.",
+      "upstream": [
+        {
+          "revision": "FIPS 180-4, August 2015 update, published 2015-08-04; DOI 10.6028/NIST.FIPS.180-4",
+          "url": "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf",
+          "path": "source-attribution/utf8-hash/upstream/sha256/NIST.FIPS.180-4.pdf",
+          "sha256": "0455b406d89648d20cbde375561e19c245b9815e894164c2670772e3d54deb82",
+          "license": "LicenseRef-NIST-Technical-Series-Publications; US government work, foreign reprint/derivative permission",
+          "license_path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html",
+          "attribution": "National Institute of Standards and Technology (2015), Secure Hash Standard (SHS), FIPS PUB 180-4, DOI 10.6028/NIST.FIPS.180-4. Republished courtesy of the National Institute of Standards and Technology."
+        },
+        {
+          "revision": "NIST SHA byte-oriented vector archive, retrieved 2026-11-15; SHA256 records identify CAVS 11.0 generated 2011-03-15 08:23:38",
+          "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip",
+          "path": "source-attribution/utf8-hash/upstream/sha256/shabytetestvectors.zip",
+          "sha256": "929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8",
+          "license": "LicenseRef-NIST-Data-Works; US government work, foreign reuse permission and attribution",
+          "license_path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html"
+        },
+        {
+          "revision": "Exact archive member shabytetestvectors/Readme.txt",
+          "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip",
+          "archive_member": "shabytetestvectors/Readme.txt",
+          "path": "source-attribution/utf8-hash/upstream/sha256/Readme.txt",
+          "sha256": "24bf370543f9521f7eb44f49e8d489ac9e45a21126f883d8e32e7fffd1d10227",
+          "license": "LicenseRef-NIST-Data-Works",
+          "license_path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html"
+        },
+        {
+          "revision": "CAVS 11.0 SHA-256 ShortMsg, BYTE oriented, generated Tue Mar 15 08:23:38 2011",
+          "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip",
+          "archive_member": "shabytetestvectors/SHA256ShortMsg.rsp",
+          "path": "source-attribution/utf8-hash/upstream/sha256/SHA256ShortMsg.rsp",
+          "sha256": "75e1cb83994638481808e225b9eb0c1ebd0c232d952ac42b61abce6363be283c",
+          "license": "LicenseRef-NIST-Data-Works",
+          "license_path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html"
+        },
+        {
+          "revision": "CAVS 11.0 SHA-256 LongMsg, BYTE oriented, generated Tue Mar 15 08:23:38 2011",
+          "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip",
+          "archive_member": "shabytetestvectors/SHA256LongMsg.rsp",
+          "path": "source-attribution/utf8-hash/upstream/sha256/SHA256LongMsg.rsp",
+          "sha256": "6fac36f37360bcf74ffcf4465c18e30d6d5a04cc90885b901fc3130c16060974",
+          "license": "LicenseRef-NIST-Data-Works",
+          "license_path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html"
+        },
+        {
+          "revision": "NIST copyright/fair-use/licensing page, updated 2026-11-05, retrieved 2026-11-15. Static extract preserves the title, source URL and complete licensing article; site navigation, scripts and styles omitted.",
+          "url": "https://www.nist.gov/open/license",
+          "path": "source-attribution/utf8-hash/upstream/sha256/nist-license.html",
+          "sha256": "82543db51e9676ac2cdfe4a0170704bc32e46fa717870e079161a2983f12bbd8",
+          "license": "LicenseRef-NIST-Data-Works-and-Technical-Series-Publications",
+          "sections": [
+            "Fair Use of Other NIST Data/Works",
+            "NIST Technical Series Publications"
+          ]
+        }
+      ],
+      "local_files": [
+        {
+          "path": "derive/hash.goose",
+          "symbols": ["State", "K", "rotate", "compress", "update", "finish", "digest", "hex", "frame"]
+        },
+        {
+          "path": "derive/source_identity.goose",
+          "symbols": ["implementation", "revision", "collect"]
+        }
+      ],
+      "modifications": [
+        "Arithmetic: explicit u32 modulo-2^32 additions, rotate/shift sigma functions, choose/majority functions, big-endian message words and digest bytes implement SHA-256 only; no SHA-224, SHA-512, HMAC or arbitrary-bit interface is claimed.",
+        "Tables: initial eight state words and 64 K words are FIPS 180-4 sections 5.3.3 and 4.2.2 constants, not an imported implementation table. A fixed 64-word schedule is expanded locally per compressed block.",
+        "Ownership: State owns one fixed 64-byte partial block and eight working words; update compresses complete input-slice blocks without copying, buffering only partial blocks. finish performs one/two-block padding with a big-endian 64-bit bit-length field and returns 32 owned digest bytes.",
+        "Domain: the standard message domain is fewer than 2^64 bits; the native API accepts byte-oriented slices and does not expose a length-overflow error API. Finite preserved vectors do not prove behavior beyond that domain.",
+        "Original framing: frame prefixes each byte string with its unsigned eight-byte big-endian byte length before update. This is generator-identity integration, not part of FIPS 180-4 or a claimed NIST vector format.",
+        "Identity integration: source_identity frames domain strings, implementation paths/digests and selected generation inputs; hashes actual bytes and uses local domain labels goose.goose_wire-generator-source/2 and goose.goose_wire-inputs/2. This attribution records hash/framing provenance, not proof of complete build dependency enumeration.",
+        "Vector preservation: complete original NIST ZIP plus unchanged CRLF ShortMsg/LongMsg response files and Readme; normalized JSON extracts all 65 short and 64 long Len/Msg/MD records. Len=0 Msg=00 is normalized to an empty message; expected MD values are unchanged.",
+        "Independent local framing data: ten explicit frame lists, exact prefixed encoded bytes and Python hashlib SHA-256 expectations are preserved separately and labeled as generated local oracle data, not upstream known-answer vectors.",
+        "NIST vector use is informal conformance evidence only and does not constitute CAVP validation or FIPS module certification. NIST source acknowledgement and complete licensing text are retained."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/utf8-hash/sha256-vectors.json",
+          "sha256": "aece1d982a9938e0e64947b0d132d0eaa3dfc9b3c11fa3ed6af889e117c36603",
+          "count": 129,
+          "format": "JSON cases array; all NIST SHA256ShortMsg/SHA256LongMsg message_hex and unchanged digest_hex values"
+        },
+        {
+          "path": "source-attribution/utf8-hash/sha256-framed-vectors.json",
+          "sha256": "6876382559c30af45462216774b96184df32e28645375e84b737bb31453071b9",
+          "count": 10,
+          "format": "JSON cases array; independent local framing oracle, explicit frames_hex, encoded_hex and digest_hex"
+        }
+      ],
+      "conformance": [
+        {
+          "path": "source-attribution/utf8-hash/runner.py",
+          "kind": "native-vector-runner",
+          "coverage": "All 129 preserved NIST SHA-256 KATs call actual digest/hex; streaming update/finish at every split for <=64-byte messages and nine boundary/midpoint splits for longer messages. Ten framing vectors call actual frame/finish/hex and independently hash encoded bytes. Actual derive/hash_test.goose is also executed when the runner is invoked.",
+          "symbols": ["goose_wire_derive_hash::digest", "goose_wire_derive_hash::update", "goose_wire_derive_hash::finish", "goose_wire_derive_hash::hex", "goose_wire_derive_hash::frame"],
+          "status": "not_run"
+        },
+        {
+          "path": "derive/hash_test.goose",
+          "kind": "native-regression",
+          "coverage": "Empty, abc, 56-byte standard message, 64 a bytes, million-a incremental hashing and distinct ab/c versus a/bc framing; source inspected, execution delegated to runner.",
+          "symbols": ["vector", "main"],
+          "status": "not_run"
+        }
+      ]
+    }
+  ]
+}

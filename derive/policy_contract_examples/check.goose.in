@@ -1,0 +1,217 @@
+import std;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.json_format;
+import goose_wire.direct_json;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.postcard;
+import .models;
+import .codecs;
+
+fn document(input: const u8[:], owner: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_tape::ValueRef {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, owner, ws));
+    return goose_wire_tape::root(owner);
+}
+fn output<T>(value: T&, expected: const u8[:]) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == expected && ws.accounting.model_tokens == 0);
+}
+fn directional() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["{\"accepted\":9}", "{\"legacy\":9}"] {
+        let result = decode_Directional(document(input, doc, parse_ws), ws);
+        match result {
+            Value item => { assert(item.value.value == 9); output(item.value, "{\"emitted\":9}"); },
+            Error item => abort(item.error.detail)
+        }
+    }
+    let wrong_direction = decode_Directional(document("{\"emitted\":9}", doc, parse_ws), ws);
+    match wrong_direction { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("output-only name was accepted") }
+    let duplicate = decode_Directional(document("{\"accepted\":9,\"legacy\":9}", doc, parse_ws), ws);
+    match duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("directional alias assigned twice") }
+}
+fn renamed_variant_fields() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let first = decode_RenamedFields(document("{\"First\":{\"secondValue\":300,\"firstValue\":7}}", doc, parse_ws), ws);
+    match first {
+        Value item => {
+            match item.value { First payload => assert(payload.first_value == 7 && payload.second_value == 300), _ => abort("wrong renamed struct variant") }
+            output(item.value, "{\"First\":{\"firstValue\":7,\"secondValue\":300}}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let second = decode_RenamedFields(document("{\"Second\":{\"thirdValue\":8}}", doc, parse_ws), ws);
+    match second {
+        Value item => {
+            match item.value { Second payload => assert(payload.third_value == 8), _ => abort("rename_all_fields omitted a struct variant") }
+            output(item.value, "{\"Second\":{\"thirdValue\":8}}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let old = decode_RenamedFields(document("{\"First\":{\"first_value\":7,\"secondValue\":300}}", doc, parse_ws), ws);
+    match old { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("old struct-variant field spelling accepted") }
+}
+fn skips_and_owned_defaults() {
+    policy_contract_fixture::both_calls = 0;
+    policy_contract_fixture::input_calls = 0;
+    policy_contract_fixture::output_calls = 0;
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let supplied = decode_Skips(document("{\"keep\":1,\"both\":{\"ignored\":[true]},\"input_only\":7,\"output_only\":99}", doc, parse_ws), ws);
+    match supplied {
+        Value item => {
+            assert(item.value.keep == 1 && item.value.input_only == 7);
+            assert(item.value.both.bytes == "hidden-owned" && item.value.output_only.bytes == "retained-default");
+            assert(policy_contract_fixture::both_calls == 1 && policy_contract_fixture::input_calls == 0 && policy_contract_fixture::output_calls == 1);
+            assert(goose_wire_workspace::reset(parse_ws));
+            assert(goose_wire_json::parse_document("null", doc, parse_ws));
+            assert(item.value.both.bytes == "hidden-owned" && item.value.output_only.bytes == "retained-default");
+            output(item.value, "{\"keep\":1,\"output_only\":\"retained-default\"}");
+            assert(policy_contract_fixture::both_calls == 1 && policy_contract_fixture::input_calls == 0 && policy_contract_fixture::output_calls == 1);
+        },
+        Error item => abort(item.error.detail)
+    }
+    let missing = decode_Skips(document("{\"keep\":2}", doc, parse_ws), ws);
+    match missing {
+        Value item => { assert(item.value.input_only == 23); output(item.value, "{\"keep\":2,\"output_only\":\"retained-default\"}"); },
+        Error item => abort(item.error.detail)
+    }
+    assert(policy_contract_fixture::both_calls == 2 && policy_contract_fixture::input_calls == 1 && policy_contract_fixture::output_calls == 2);
+    let invalid = decode_Skips(document("{\"keep\":1,\"input_only\":\"bad\"}", doc, parse_ws), ws);
+    match invalid { Error item => assert(item.error.category == goose_wire_error::Category.TypeMismatch), _ => abort("skip_serializing disabled input validation") }
+    assert(policy_contract_fixture::input_calls == 1);
+    var application = policy_contract_fixture::Skips { 3, goose_wire_model::Text { "not-output" }, 11, goose_wire_model::Text { "application-output" } };
+    let both_before = policy_contract_fixture::both_calls;
+    let output_before = policy_contract_fixture::output_calls;
+    output(application, "{\"keep\":3,\"output_only\":\"application-output\"}");
+    assert(policy_contract_fixture::both_calls == both_before && policy_contract_fixture::input_calls == 1 && policy_contract_fixture::output_calls == output_before);
+}
+fn transparent() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let result = decode_Transparent(document("9", doc, parse_ws), ws);
+    match result { Value item => { assert(item.value.value == 9); output(item.value, "9"); }, Error item => abort(item.error.detail) }
+    let invalid = decode_Transparent(document("true", doc, parse_ws), ws);
+    match invalid { Error item => assert(item.error.category == goose_wire_error::Category.TypeMismatch), _ => abort("transparent wrapper accepted wrong scalar") }
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    assert(goose_wire_workspace::reset(parse_ws));
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, parse_ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, 0 }));
+    assert(goose_wire_workspace::reset(parse_ws));
+    assert(goose_wire_postcard::decode_exact("\xAC\x02", graph, descriptor_Transparent(), doc, parse_ws, goose_wire_model::Limits {}));
+    let wrapped = decode_Transparent(goose_wire_tape::root(doc), ws);
+    match wrapped { Value item => assert(item.value.value == 300), Error item => abort(item.error.detail) }
+}
+fn custom_hooks() {
+    policy_contract_fixture::paired_writes = 0;
+    policy_contract_fixture::paired_reads = 0;
+    policy_contract_fixture::direct_reads = 0;
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let result = decode_Custom(document("{\"decoded\":14,\"paired\":14}", doc, parse_ws), ws);
+    match result {
+        Value item => {
+            assert(item.value.paired == 4 && item.value.decoded == 7);
+            assert(policy_contract_fixture::paired_reads == 1 && policy_contract_fixture::direct_reads == 1 && policy_contract_fixture::paired_writes == 0);
+            output(item.value, "{\"paired\":14,\"decoded\":7}");
+            assert(policy_contract_fixture::paired_writes == 1 && policy_contract_fixture::paired_reads == 1 && policy_contract_fixture::direct_reads == 1);
+        },
+        Error item => abort(item.error.detail)
+    }
+    let bad_paired = decode_Custom(document("{\"paired\":5,\"decoded\":14}", doc, parse_ws), ws);
+    match bad_paired { Error item => assert(item.error.category == goose_wire_error::Category.Conversion && item.error.detail == "shifted wire value is below ten"), _ => abort("paired adapter rejection was swallowed") }
+    assert(policy_contract_fixture::paired_reads == 2 && policy_contract_fixture::direct_reads == 1);
+    let bad_direct = decode_Custom(document("{\"paired\":14,\"decoded\":3}", doc, parse_ws), ws);
+    match bad_direct { Error item => assert(item.error.category == goose_wire_error::Category.Conversion && item.error.detail == "even wire value required"), _ => abort("deserialize_with rejection was swallowed") }
+    assert(policy_contract_fixture::paired_reads == 3 && policy_contract_fixture::direct_reads == 2);
+    var invalid = policy_contract_fixture::Custom { 65535, 7 };
+    var encoder = goose_wire_direct_json::Encoder {};
+    var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::encode(invalid, encoder, encode_ws, goose_wire_model::Limits {}));
+    assert(encode_ws.error.category == goose_wire_error::Category.Conversion && encoder.output.len == 0);
+    assert(policy_contract_fixture::paired_writes == 2);
+}
+fn hook_workspace_budget() {
+    policy_contract_fixture::paired_reads = 0;
+    policy_contract_fixture::direct_reads = 0;
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let input = document("{\"paired\":14,\"decoded\":14}", doc, parse_ws);
+    let accepted = decode_Custom(input, ws);
+    match accepted { Value item => assert(item.value.paired == 4 && item.value.decoded == 7), Error item => abort(item.error.detail) }
+    assert(policy_contract_fixture::paired_workspace == ws.identity && policy_contract_fixture::direct_workspace == ws.identity);
+    assert(policy_contract_fixture::paired_work_leave > policy_contract_fixture::paired_work_enter);
+    assert(policy_contract_fixture::direct_work_leave > policy_contract_fixture::direct_work_enter);
+    assert(policy_contract_fixture::direct_work_enter >= policy_contract_fixture::paired_work_leave);
+    assert(ws.accounting.work >= policy_contract_fixture::direct_work_leave);
+    let before_hook = policy_contract_fixture::paired_work_enter;
+    assert(before_hook > 0);
+    ws.limits.work = before_hook;
+    let limited = decode_Custom(input, ws);
+    match limited { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), _ => abort("field hook bypassed caller work budget") }
+    assert(policy_contract_fixture::paired_reads == 2 && policy_contract_fixture::direct_reads == 1);
+    assert(policy_contract_fixture::paired_workspace == ws.identity && ws.accounting.work == before_hook);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0);
+    ws.limits = goose_wire_model::Limits { depth: 0 };
+    let shallow = decode_Custom(input, ws);
+    match shallow { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), _ => abort("field hook bypassed caller depth budget") }
+    assert(policy_contract_fixture::paired_reads == 2 && policy_contract_fixture::direct_reads == 1);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0);
+    ws.limits = goose_wire_model::Limits {};
+    let recovered = decode_Custom(input, ws);
+    match recovered { Value item => assert(item.value.paired == 4 && item.value.decoded == 7), Error item => abort(item.error.detail) }
+    assert(policy_contract_fixture::paired_reads == 3 && policy_contract_fixture::direct_reads == 2);
+}
+fn unicode_names() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["{\"é\":1,\"é\":2}", "{\"\\u00e9\":1,\"e\\u0301\":2}", "{\"雪\":1,\"𝄞\":2}", "{\"\\u96ea\":1,\"\\uD834\\uDD1E\":2}"] {
+        let result = decode_UnicodeNames(document(input, doc, parse_ws), ws);
+        match result {
+            Value item => { assert(item.value.composed == 1 && item.value.decomposed == 2); output(item.value, "{\"é\":1,\"é\":2}"); },
+            Error item => abort(item.error.detail)
+        }
+    }
+    let duplicate = decode_UnicodeNames(document("{\"é\":1,\"\\u96ea\":3,\"é\":2}", doc, parse_ws), ws);
+    match duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("Unicode alias assigned a field twice") }
+    let internal = decode_UnicodeInternal(document("{\"値\":7,\"\\u7a2e\":\"記録\"}", doc, parse_ws), ws);
+    match internal {
+        Value item => { match item.value { Data payload => assert(payload.value == 7) } output(item.value, "{\"種\":\"記録\",\"値\":7}"); },
+        Error item => abort(item.error.detail)
+    }
+    let adjacent = decode_UnicodeAdjacent(document("{\"\\u5185\\u5bb9\":{\"値\":8},\"種\":\"記録\"}", doc, parse_ws), ws);
+    match adjacent {
+        Value item => { match item.value { Data payload => assert(payload.value == 8) } output(item.value, "{\"種\":\"記録\",\"内容\":{\"値\":8}}"); },
+        Error item => abort(item.error.detail)
+    }
+    let unknown = decode_UnicodeInternal(document("{\"種\":\"未来\",\"値\":7}", doc, parse_ws), ws);
+    match unknown { Error item => assert(item.error.category == goose_wire_error::Category.UnknownVariant), _ => abort("unknown Unicode tag accepted") }
+    let missing = decode_UnicodeAdjacent(document("{\"種\":\"記録\",\"content\":{\"値\":8}}", doc, parse_ws), ws);
+    match missing { Error item => assert(item.error.category == goose_wire_error::Category.MissingField), _ => abort("ASCII content spelling replaced Unicode content") }
+}
+fn main() {
+    directional();
+    renamed_variant_fields();
+    skips_and_owned_defaults();
+    transparent();
+    custom_hooks();
+    hook_workspace_budget();
+    unicode_names();
+    print("native directional names, variant fields, skips, defaults, transparent, hooks and Unicode policy contracts complete");
+}

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "scope": "Native Linux x86_64 toolchain observed locally; version strings are prerequisites, not a claim of cross-host bit-identical binaries.",
+  "system": "Linux",
+  "machine": "x86_64",
+  "cmake_build_type": "Release",
+  "target": {"architecture": "x86_64", "os": "linux", "pointer_bits": 64, "byte_order": "little", "model": "native-c-packed"},
+  "tools": {
+    "cmake": {"command": ["cmake", "--version"], "version_line": "cmake version 4.5.1"},
+    "cc": {"command": ["cc", "--version"], "version_line": "cc (GCC) 16.2.1 20261122"},
+    "c++": {"command": ["c++", "--version"], "version_line": "c++ (GCC) 16.2.1 20261122"},
+    "clang": {"command": ["clang", "--version"], "version_line": "clang version 23.1.5"},
+    "ninja": {"command": ["ninja", "--version"], "version_line": "1.13.2"},
+    "go": {"command": ["go", "version"], "version_line": "go version go1.27.4-X:nodwarf5 linux/amd64"},
+    "cargo": {"command": ["cargo", "--version"], "version_line": "cargo 1.99.0 (5f94df478 2026-08-27)"},
+    "rustc": {"command": ["rustc", "--version"], "version_line": "rustc 1.99.0 (b940084d7 2026-09-28)"}
+  },
+  "python_version": "3.14.10",
+  "observed_host": "Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44"
+}

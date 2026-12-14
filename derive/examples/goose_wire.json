@@ -1,0 +1,56 @@
+{
+  "formats": ["model", "json", "cbor", "msgpack"],
+  "types": {
+    "derive_fixture::Record": {
+      "derive": ["serialize", "deserialize"],
+      "rename_all": "camelCase",
+      "deny_unknown_fields": true,
+      "expecting": "a fixture record object",
+      "bound": {"serialize": ["u64"], "deserialize": ["u64"]},
+      "fields": {
+        "display_name": {"wire": "text", "alias": ["name"]}
+      }
+    },
+    "derive_fixture::Profile": {
+      "rename_all": "camelCase",
+      "fields": {"display_name": {"alias": ["name"]}, "labels": {"default": true}}
+    },
+    "derive_fixture::BorrowedName": {
+      "rename_all": "camelCase",
+      "fields": {"display_name": {"wire": "text", "borrow": true, "alias": ["name"]}}
+    },
+    "derive_fixture::Scalar..": {
+      "untagged": true,
+      "variants": {"SmallInteger": {"shape": "newtype"}, "Text": {"shape": "newtype"}}
+    },
+    "derive_fixture::Overlap..": {
+      "untagged": true,
+      "variants": {"Integer": {"shape": "newtype"}, "SmallInteger": {"shape": "newtype"}}
+    },
+    "derive_fixture::Event..": {
+      "derive": ["serialize", "deserialize"],
+      "rename_all": "snake_case"
+    },
+    "derive_fixture::Link": {
+      "derive": ["serialize"]
+    },
+    "derive_fixture::Container": {
+      "default": "derive_fixture::container_default",
+      "fields": {"before": {"wire": "text"}, "after": {"wire": "text"}}
+    },
+    "derive_fixture::FlatOuter": {"fields": {"info": {"flatten": true}, "extras": {"flatten": true}}},
+    "derive_fixture::FlatShared": {"fields": {"info": {"flatten": true}, "extras": {"flatten": true}}},
+    "derive_fixture::FlatTwoMaps": {"fields": {"left": {"flatten": true}, "right": {"flatten": true}}},
+    "derive_fixture::Internal..": {"tag": "kind", "rename_all": "snake_case", "variants": {"Data": {"alias": ["old"], "fields": {"id": {"alias": ["legacy_id"]}}}}},
+    "derive_fixture::Adjacent..": {"tag": "kind", "content": "payload", "rename_all": "snake_case", "variants": {"Data": {"alias": ["old"], "fields": {"id": {"alias": ["legacy_id"]}}}}},
+    "derive_fixture::Untagged..": {"untagged": true},
+    "derive_fixture::PresenceCase": {"fields": {"bytes": {"default": true}, "count": {"default": true}}},
+    "derive_fixture::Borrowed": {"fields": {"text": {"wire": "text", "borrow": true}}},
+    "derive_fixture::BorrowedLength": {"derive": ["deserialize"], "from": {"type": "derive_fixture::Borrowed", "callable": "derive_fixture::borrowed_length", "fidelity": "opaque"}},
+    "derive_fixture::BorrowedChoice..": {"untagged": true, "variants": {
+      "First": {"fields": {"text": {"wire": "text", "borrow": true}}},
+      "Second": {"fields": {"text": {"wire": "text", "borrow": true}}}
+    }},
+    "derive_fixture::BorrowedBytes": {"fields": {"bytes": {"wire": "bytes", "borrow": true}}}
+  }
+}

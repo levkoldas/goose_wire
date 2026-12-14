@@ -1,0 +1,27 @@
+{
+  "formats": ["json"],
+  "types": {
+    "resume_consumer_fixture::Record": { "derive": ["serialize", "deserialize"] },
+    "resume_consumer_fixture::Choice..": { "derive": ["deserialize"], "untagged": true },
+    "resume_consumer_fixture::Child": {
+      "fields": {
+        "value": { "rename": "wire", "serialize_with": "resume_consumer_fixture::value_hook" },
+        "enabled": { "skip_serializing_if": "resume_consumer_fixture::omitted" }
+      }
+    },
+    "resume_consumer_fixture::BorrowedChild": { "fields": { "text": { "wire": "text", "borrow": true } } },
+    "resume_consumer_fixture::BorrowedRecord": { "derive": ["serialize", "deserialize"] },
+    "(resume_consumer_fixture::BorrowedChild)[u32]": { "derive": ["serialize", "deserialize"] },
+    "resume_consumer_fixture::OwnedTarget": { "derive": ["deserialize"], "remote": "resume_consumer_fixture::BorrowedChild", "constructor": "resume_consumer_fixture::construct_target" },
+    "resume_consumer_fixture::BorrowingTarget": { "derive": ["deserialize"], "remote": "resume_consumer_fixture::BorrowedChild", "constructor": "resume_consumer_fixture::construct_borrowing_target" },
+    "resume_consumer_fixture::Event..": {
+      "derive": ["serialize"],
+      "variants": {
+        "New": { "shape": "newtype" },
+        "Tuple": { "shape": "tuple" },
+        "RawNew": { "shape": "newtype", "untagged": true },
+        "RawTuple": { "shape": "tuple", "untagged": true }
+      }
+    }
+  }
+}

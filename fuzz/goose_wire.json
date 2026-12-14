@@ -1,0 +1,9 @@
+{
+  "types": {
+    "fuzz_models::Linear": {"derive":["deserialize"],"deny_unknown_fields":true,"fields":{"field0":{"alias":["old_f0"]}}},
+    "fuzz_models::Tree": {"derive":["deserialize"],"deny_unknown_fields":true,"fields":{"field0":{"alias":["old_f0"]}}},
+    "fuzz_models::BoundaryTree": {"derive":["deserialize"],"deny_unknown_fields":true,"fields":{"field0":{"alias":["old_f0"]}}},
+    "fuzz_models::Hash": {"derive":["deserialize"],"deny_unknown_fields":true,"fields":{"field0":{"alias":["old_f0"]}}},
+    "fuzz_models::Retry..": {"derive":["deserialize"],"untagged":true}
+  }
+}

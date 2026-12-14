@@ -1,0 +1,308 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.capture;
+import goose_wire.model;
+import goose_wire.value;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.borrowed;
+import goose_wire.raw;
+import goose_wire.descriptor;
+import goose_wire.schema;
+
+fn entry_at<K>(entries: const goose_wire_value::Entry<K, goose_wire_value::FrozenValue>[]&, wanted: i64) -> const goose_wire_value::Entry<K, goose_wire_value::FrozenValue>& {
+    for &entry, index in entries {
+        if index == wanted { return entry; }
+    }
+    abort("missing captured fixture member");
+}
+fn parsed(input: const u8[:], document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, document, ws));
+}
+fn collisions_and_skips() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"id\":7,\"wire\":9}", document, parsews);
+    match decode_Owned(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.extras.entries.len == 1 && entry_at(result.value.extras.entries, 0).key.bytes == "wire");
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            capture_fixture::predicates = 0;
+            assert(!goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(outputws.error.category == goose_wire_error::Category.DuplicateField);
+            assert(capture_fixture::predicates == 1);
+            assert(outputws.error.path.len >= 2);
+            assert(outputws.error.path[outputws.error.path.len - 1].excerpt == "wire");
+        }
+    }
+    parsed("{\"id\":0,\"wire\":9,\"hidden\":8}", document, parsews);
+    match decode_Owned(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            capture_fixture::predicates = 0;
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"wire\":9,\"hidden\":8}" && capture_fixture::predicates == 1);
+            assert(outputws.accounting.model_tokens == 0);
+        }
+    }
+    parsed("{\"z\":9}", document, parsews);
+    match decode_Owned(goose_wire_tape::root(document), ws) {
+        Value result => abort("capture suppressed a missing required known field"),
+        Error failed => assert(failed.error.category == goose_wire_error::Category.MissingField)
+    }
+}
+fn flattened_residuals() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"id\":1,\"z\":7,\"known\":3}", document, parsews);
+    match decode_Shared(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            // Capture is first in declaration order, map precedes the known
+            // flattened child: capture excludes that child without changing
+            // the map's documented shared view of the later known member.
+            assert(result.value.id == 1 && result.value.detail.known == 3);
+            assert(result.value.extras.entries.len == 1 && entry_at(result.value.extras.entries, 0).key.bytes == "z");
+            assert(result.value.shared.entries.len == 2);
+            for &entry, index in result.value.shared.entries {
+                assert(entry.key.bytes == (if index == 0 { "z" } else { "known" }));
+            }
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(!goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(outputws.error.category == goose_wire_error::Category.DuplicateField);
+        }
+    }
+    match decode_Nested(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.child.known == 3 && result.value.child.extras.entries.len == 1);
+            assert(entry_at(result.value.child.extras.entries, 0).key.bytes == "z");
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"id\":1,\"z\":7,\"known\":3}");
+        }
+    }
+}
+fn borrowed_bag() {
+    let input = "{\"id\":1,\"\\u007a\":{\"nested\":true}}";
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    parsed(input, document, parsews);
+    var lease = goose_wire_raw::InputLease { bytes: input, identity: 81 };
+    var owner = goose_wire_borrowed::RetainedTextOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    match decode_borrowed_Borrowed(goose_wire_tape::root(document), lease, owner, ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.id == 1 && result.value.extras.entries.len == 1);
+            {
+                let key, ok = goose_wire_capture::key(entry_at(result.value.extras.entries, 0), ws);
+                assert(ok && key == "z" && owner.used == 1);
+            }
+            assert(goose_wire_tape::reset(document, parsews));
+            assert(goose_wire_workspace::reset(ws));
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"id\":1,\"z\":{\"nested\":true}}");
+        }
+    }
+}
+fn tagged_bag() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"kind\":\"Item\",\"id\":2,\"z\":7}", document, parsews);
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    match decode_Tagged(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            match result.value {
+                Item item => assert(item.extras.entries.len == 1 && entry_at(item.extras.entries, 0).key.bytes == "z")
+            }
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"kind\":\"Item\",\"id\":2,\"z\":7}");
+        }
+    }
+}
+fn roundtrip_formats() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"knownId\":2,\"z\":[true,7],\"\":null}", document, parsews);
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    match decode_Roundtrip(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            for format in [goose_wire_model::Format.JSON, goose_wire_model::Format.CBOR, goose_wire_model::Format.MessagePack] {
+                var target = goose_wire_tape::DocumentOwner {};
+                var parse_target = goose_wire_workspace::DecodeWorkspace {};
+                if format == goose_wire_model::Format.JSON {
+                    var encoder = goose_wire_direct_json::Encoder {};
+                    var outputws = goose_wire_workspace::DecodeWorkspace {};
+                    assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+                    assert(outputws.accounting.model_tokens == 0);
+                    assert(goose_wire_json::parse_document(encoder.output, target, parse_target));
+                } else if format == goose_wire_model::Format.CBOR {
+                    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> {};
+                    var outputws = goose_wire_workspace::DecodeWorkspace {};
+                    if !goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}) { abort(outputws.error.detail); }
+                    assert(outputws.accounting.model_tokens == 0);
+                    assert(goose_wire_cbor::parse_document(encoder.output, target, parse_target, goose_wire_model::Limits {}));
+                } else {
+                    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> { profile: goose_wire_direct_binary::MessagePack { named_structs: false } };
+                    var outputws = goose_wire_workspace::DecodeWorkspace {};
+                    assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+                    assert(outputws.accounting.model_tokens == 0);
+                    assert(goose_wire_msgpack::parse_document(encoder.output, target, parse_target, goose_wire_msgpack::Options { named_structs: false }));
+                }
+                var decodews = goose_wire_workspace::DecodeWorkspace {};
+                match decode_Roundtrip(goose_wire_tape::root(target), decodews) {
+                    Error failed => abort(failed.error.detail),
+                    Value decoded => {
+                        assert(decoded.value.known_id == 2 && decoded.value.extras.entries.len == 2);
+                        assert(entry_at(decoded.value.extras.entries, 0).key.bytes == "z" && entry_at(decoded.value.extras.entries, 1).key.bytes == "");
+                        let payload .= entry_at(decoded.value.extras.entries, 0).value;
+                        assert(payload.tokens.len == 3 && payload.tokens[0].kind == goose_wire_model::SEQUENCE && payload.tokens[0].c == 2);
+                        assert(payload.tokens[1].kind == goose_wire_model::BOOL && payload.tokens[1].a == 1);
+                        if format == goose_wire_model::Format.JSON {
+                            assert(payload.tokens[2].kind == goose_wire_model::DECIMAL && payload.bytes == "7");
+                        } else {
+                            assert(payload.tokens[2].kind >= goose_wire_model::I8 && payload.tokens[2].kind <= goose_wire_model::U128);
+                            assert(payload.tokens[2].a == 7 && payload.tokens[2].b == 0);
+                        }
+                        let empty .= entry_at(decoded.value.extras.entries, 1).value;
+                        assert(empty.tokens.len == 1 && empty.tokens[0].kind == goose_wire_model::NULL);
+                    }
+                }
+            }
+        }
+    }
+}
+fn root_and_external() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"a\":7,\"z\":true}", document, parsews);
+    match decode_Members(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.entries.len == 2 && entry_at(result.value.entries, 0).key.bytes == "a");
+            var encoder = goose_wire_direct_json::Encoder {};
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"a\":7,\"z\":true}");
+        }
+    }
+    parsed("{\"Item\":{\"id\":2,\"z\":7}}", document, parsews);
+    match decode_External(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            var model = goose_wire_tape::DocumentOwner {};
+            var modelws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, model, modelws, goose_wire_model::Limits {}));
+            var modeldecode = goose_wire_workspace::DecodeWorkspace {};
+            match decode_External(goose_wire_tape::root(model), modeldecode) {
+                Error failed => abort(failed.error.detail),
+                Value decoded => {
+                    match decoded.value {
+                        Item item => assert(item.id == 2 && item.extras.entries.len == 1)
+                    }
+                }
+            }
+            var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> { profile: goose_wire_direct_binary::MessagePack { named_structs: false } };
+            var outputws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(result.value, encoder, outputws, goose_wire_model::Limits {}));
+            var target = goose_wire_tape::DocumentOwner {};
+            var targetws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_msgpack::parse_document(encoder.output, target, targetws, goose_wire_msgpack::Options { named_structs: false }));
+            var decodews = goose_wire_workspace::DecodeWorkspace {};
+            match decode_External(goose_wire_tape::root(target), decodews) {
+                Error failed => abort(failed.error.detail),
+                Value decoded => {
+                    match decoded.value {
+                        Item item => assert(item.id == 2 && item.extras.entries.len == 1 && entry_at(item.extras.entries, 0).key.bytes == "z")
+                    }
+                }
+            }
+        }
+    }
+}
+fn member(document: goose_wire_tape::DocumentOwner&, parent: u32, name: const u8[:]) -> u32 {
+    if parent == 0xFFFFFFFF { return 0xFFFFFFFF; }
+    var key = parent + 1;
+    while key < document.tokens[parent].next {
+        let token = document.tokens[key];
+        let value = token.next;
+        if token.kind == goose_wire_model::TEXT &&
+           document.bytes[(token.a as i64)..((token.a + token.b) as i64)] == name { return value; }
+        key = document.tokens[value].next;
+    }
+    return 0xFFFFFFFF;
+}
+fn schema_capture() {
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    assert(goose_wire_descriptor::validate(graph, ws));
+    let type_id = descriptor_Roundtrip();
+    let descriptor = graph.types[type_id];
+    var captures: u32 = 0;
+    for i in descriptor.field_count {
+        let field = graph.fields[descriptor.field_start + i];
+        if (field.policies & goose_wire_descriptor::CAPTURE) != 0 {
+            captures++;
+            assert((field.policies & goose_wire_descriptor::REQUIRED) == 0);
+            assert(graph.types[field.type_id].kind == goose_wire_model::MAP);
+        }
+    }
+    assert(captures == 1);
+    var schema = goose_wire_schema::Export {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(schema, graph, type_id, goose_wire_schema::Direction.Deserialization, options, ws, goose_wire_model::Limits {}));
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(schema.bytes, document, parsews));
+    let definitions = member(document, 0, "$defs");
+    let reference = member(document, 0, "$ref");
+    assert(reference != 0xFFFFFFFF);
+    let reference_token = document.tokens[reference];
+    assert(reference_token.kind == goose_wire_model::TEXT && reference_token.b >= 8);
+    let name = document.bytes[(reference_token.a as i64)..((reference_token.a + reference_token.b) as i64)];
+    assert(name[..8] == "#/$defs/");
+    let object = member(document, definitions, name[8..]);
+    let properties = member(document, object, "properties");
+    assert(properties != 0xFFFFFFFF && member(document, properties, "knownId") != 0xFFFFFFFF);
+    assert(member(document, properties, "extras") == 0xFFFFFFFF);
+    let additional = member(document, object, "additionalProperties");
+    assert(additional != 0xFFFFFFFF);
+    let token = document.tokens[additional];
+    assert(token.kind == goose_wire_model::MAP || (token.kind == goose_wire_model::BOOL && token.a == 1));
+}
+fn main() {
+    collisions_and_skips();
+    flattened_residuals();
+    borrowed_bag();
+    tagged_bag();
+    roundtrip_formats();
+    root_and_external();
+    schema_capture();
+    print("native explicit capture adapters, renamed/skipped name collisions, shared flatten distinction, borrowed ownership and three self-describing formats passed");
+}

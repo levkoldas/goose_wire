@@ -1,0 +1,11 @@
+{
+  "formats": ["cbor"],
+  "types": {
+    "goose_wire_model::NonZero<i8>": {"derive": ["serialize", "deserialize"]},
+    "goose_wire_model::NonZero<goose_wire_integer::UInt128>": {"derive": ["serialize", "deserialize"]},
+    "wide_fixture::Count": {"derive": ["deserialize"], "fields": {"count": {"default": true}}},
+    "wide_fixture::Maps": {"derive": ["serialize", "deserialize"], "fields": {"values": {"flatten": true}}},
+    "goose_wire_value::OrderedMap<goose_wire_integer::UInt128, u8>": {"derive": ["serialize", "deserialize"]},
+    "goose_wire_integer::UInt128": {"derive": ["serialize", "deserialize"]}
+  }
+}

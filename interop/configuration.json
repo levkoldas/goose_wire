@@ -1,0 +1,61 @@
+{
+  "version_queries": [
+    {"command": ["cargo", "info", "serde"], "observed_version": "1.0.229"},
+    {"command": ["cargo", "info", "serde_json"], "observed_version": "1.0.154"},
+    {"command": ["cargo", "info", "ciborium"], "observed_version": "0.2.2"},
+    {"command": ["cargo", "info", "rmp-serde"], "observed_version": "1.3.1"},
+    {"command": ["cargo", "info", "postcard"], "observed_version": "1.1.3"}
+  ],
+  "declarations": {
+    "actual_rust_source": "interop/reference.rs",
+    "actual_goose_model_and_descriptors": "interop/native.goose",
+    "bytes": "Bytes(Vec<u8>) explicitly calls Serializer::serialize_bytes; Vec<u8> remains a sequence",
+    "record": "Record { label: String, count: u64, delta: i64 }, declaration-order fields",
+    "named_unit": "struct NamedUnit; maps to UNIT_STRUCT, distinct from ordinary unit ()",
+    "event": "Event { Idle, Count(u32), Pair(i16, String), Named { enabled: bool } }, declaration indices 0..3",
+    "tagged_option": "TaggedOption { Absent, Present(()) }, externally tagged, declaration indices 0..1",
+    "nullable": ["()", "None::<u16>", "Some(())", "Some(None::<u8>)", "Some(65535u16)"]
+  },
+  "options": {
+    "serde": {"features": ["default", "derive"]},
+    "serde_json": {"function": "serde_json::to_vec / from_slice", "features": ["default"], "goose": "goose_wire_json::WriteOptions {}"},
+    "ciborium": {"function": "ciborium::ser::into_writer / de::from_reader", "features": ["default"], "goose": "goose_wire_cbor::Options { deterministic: false, indefinite: false }"},
+    "rmp-serde": {
+      "version": "1.3.1",
+      "decoder": "rmp_serde::Deserializer with exact input consumption and concrete Rust types for both profiles",
+      "profiles": {
+        "named": {"function": "rmp_serde::to_vec_named", "goose": "goose_wire_msgpack::Options { named_structs: true }", "file_suffix": ".msgpack", "wire_profile_id": 1},
+        "positional": {"function": "rmp_serde::to_vec", "goose": "goose_wire_msgpack::Options { named_structs: false }", "file_suffix": ".msgpack-positional", "wire_profile_id": 2}
+      }
+    },
+    "postcard": {"function": "postcard::to_allocvec / take_from_bytes", "default_features": false, "features": ["alloc"], "goose": "goose_wire_postcard::encode / decode_exact using concrete DescriptorGraph"}
+  },
+  "equality": {
+    "nonfloat_common_model": "Exact Rust bytes = independent Goose model bytes = Goose parse/write bytes, including both directions typed Rust decode.",
+    "floats_json_cbor": "Typed semantic equality: decode as the declared f32/f64 and compare its Postcard bits to the declared expected value; JSON spelling and CBOR preferred float width may differ.",
+    "floats_msgpack_postcard": "Exact bytes and typed bit equality, including negative zero and subnormals; both MessagePack profiles use the same float mapping.",
+    "nullable_collisions": "JSON/CBOR/MessagePack (both profiles) unit, None, Some(()), Some(None::<u8>) collide; exact bytes are observed, impossible typed recovery is not claimed. Postcard distinguishes all four with the supplied descriptors.",
+    "bytes_sequence": "JSON and Postcard bytes/u8-sequence bytes coincide for these concrete types; CBOR and MessagePack retain distinct byte-string/sequence wire kinds. Postcard interpretation is descriptor-directed.",
+    "tagged_options": "Absent and Present(()) remain distinct in all four formats and both MessagePack profiles. This is the explicit shared enum representation, not a claim that default Serde Option is injective.",
+    "msgpack_named_unit": "NamedUnit emits the empty array 90, not ordinary unit nil C0, in both rmp-serde profiles. Goose checks the empty sequence through its cursor and Rust deserializes both independent and re-emitted Goose bytes as NamedUnit.",
+    "msgpack_struct_profiles": "Exact bytes within each profile, not between profiles: Record is a field-name map in named mode and a declaration-order array in positional mode; Event::Named remains externally tagged by its name, with a field-name map or declaration-order array payload. Goose parses both as Wire and explicitly selects the typed record/struct-variant cursor reader from the profile; no array is intrinsically a struct and no field-name recovery without a concrete declaration is claimed.",
+    "msgpack_bidirectional": "Rust typed decode compares original Rust, independently Goose-encoded and Goose-parsed/re-emitted data to the declared expected values in both profiles. Goose additionally reads the record and struct-variant fields through typed text/u64/i64/bool cursors for both profiles."
+  },
+  "coverage": ["bool", "signed 8/16/32/64 minima/maxima", "unsigned 8/16/32/64 maxima and zero", "i128 minimum/u128 maximum in JSON/CBOR/Postcard", "f32/f64 finite values, negative zero, extrema, minimum subnormal", "Unicode text, escapes, NUL, supplementary character", "native bytes versus u8 sequence", "named struct", "unit/newtype/tuple/struct externally tagged enum variants", "MessagePack named-map and positional-array structs and struct-variant payloads", "nullable option collisions", "explicit tagged option"],
+  "expected_fixture_counts": {"json/default": 40, "cbor/default": 40, "msgpack/named": 39, "msgpack/positional": 39, "postcard/default": 40},
+  "gaps": [
+    "MessagePack 128-bit integers excluded: rmp-serde encodes i128/u128 as byte strings while native Goose intentionally reports UnsupportedCapability; no shared numeric mapping is asserted.",
+    "Nonfinite floats/NaN payloads are not fixtures: JSON has no shared lossless representation, and CBOR serializers can normalize NaNs.",
+    "No map-ordering/canonical-CBOR byte equivalence is asserted; native CBOR uses declaration order and non-deterministic width-preserving emission.",
+    "This is a concrete shared-model pipeline, not generated bindings for arbitrary Rust/Goose application types."
+  ],
+  "primary_sources": [
+    "https://serde.rs/data-model.html",
+    "https://serde.rs/enum-representations.html",
+    "https://docs.rs/ciborium/0.2.2/ciborium/ser/fn.into_writer.html",
+    "https://docs.rs/rmp-serde/1.3.1/rmp_serde/fn.to_vec_named.html",
+    "https://docs.rs/rmp-serde/1.3.1/rmp_serde/fn.to_vec.html",
+    "https://docs.rs/rmp-serde/1.3.1/src/rmp_serde/encode.rs.html#741-760",
+    "https://postcard.jamesmunns.com/wire-format"
+  ]
+}

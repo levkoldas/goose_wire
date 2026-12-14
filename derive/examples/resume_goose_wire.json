@@ -1,0 +1,41 @@
+{
+  "formats": ["json"],
+  "types": {
+    "resume_fixture::Plain": {"derive": ["serialize", "deserialize"]},
+    "resume_fixture::Hooks": {
+      "derive": ["serialize"],
+      "fields": {
+        "first": {"serialize_with": "resume_fixture::byte_hook"},
+        "skipped": {"skip_serializing_if": "resume_fixture::omitted"},
+        "last": {"serialize_with": "resume_fixture::byte_hook"}
+      }
+    },
+    "resume_fixture::Link": {"derive": ["serialize"]},
+    "resume_fixture::Outer..": {"derive": ["serialize", "deserialize"]},
+    "resume_fixture::Flat": {"derive": ["serialize"], "fields": {"info": {"flatten": true}, "extras": {"flatten": true}}},
+    "resume_fixture::Internal..": {"derive": ["serialize", "deserialize"], "tag": "kind"},
+    "resume_fixture::Adjacent..": {"derive": ["serialize", "deserialize"], "tag": "t", "content": "c"},
+    "resume_fixture::Untagged..": {"derive": ["serialize", "deserialize"], "untagged": true},
+    "resume_fixture::Converted": {"derive": ["serialize"], "into": {"type": "u16", "callable": "resume_fixture::into_number"}},
+    "resume_fixture::Remote": {"derive": ["serialize"], "remote": "resume_fixture::Wire", "fields": {"number": {"getter": "resume_fixture::remote_number"}}},
+    "resume_fixture::Owner": {"derive": ["deserialize"], "remote": "resume_fixture::Wire", "constructor": "resume_fixture::construct_owner"},
+    "resume_fixture::Rows": {"derive": ["serialize"]},
+    "resume_fixture::Broken": {"derive": ["serialize"], "fields": {"value": {"rename": "wire", "serialize_with": "resume_fixture::reject_byte"}}},
+    "resume_fixture::Failing..": {"derive": ["serialize"]},
+    "resume_fixture::MapFailure": {"derive": ["serialize"]},
+    "resume_fixture::Mixed..": {"derive": ["serialize", "deserialize"], "tag": "kind", "variants": {"Hidden": {"skip": true}, "DecodeOnly": {"skip_serializing": true}, "EncodeOnly": {"skip_deserializing": true}, "Plain": {"untagged": true}}},
+    "resume_fixture::MixedAdjacent..": {"derive": ["serialize", "deserialize"], "tag": "t", "content": "c", "variants": {"Plain": {"untagged": true}}},
+    "resume_fixture::Identifier": {"derive": ["serialize", "deserialize"], "field_identifier": true, "variants": {"First": {"rename": "renamed"}, "Second": {"skip_deserializing": true}, "Other": {"other": true}}},
+    "resume_fixture::Adapted": {
+      "derive": ["serialize"],
+      "fields": {
+        "sequence": {"as": {"kind": "sequence", "item": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}}},
+        "map": {"as": {"kind": "map", "key": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}, "value": {"kind": "optional", "item": {"kind": "checked_numeric", "type": "u32"}}}},
+        "tuple": {"as": {"kind": "tuple", "items": [{"kind": "checked_numeric", "type": "u16"}, {"kind": "tagged_option", "none": "absent", "some": "present", "item": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}}]}},
+        "optional": {"as": {"kind": "optional", "item": {"kind": "sequence", "item": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}}}},
+        "tagged": {"as": {"kind": "tagged_option", "none": "empty", "some": "full", "item": {"kind": "checked_numeric", "type": "u16"}}},
+        "profile": {"as": {"kind": "text_or_binary", "text": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}, "binary": {"kind": "checked_numeric", "type": "u16"}}}
+      }
+    }
+  }
+}

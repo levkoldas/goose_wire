@@ -1,0 +1,413 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.source;
+import goose_wire.json_format;
+import goose_wire.cbor_stream;
+import goose_wire.msgpack_stream;
+import goose_wire.postcard_stream;
+import goose_wire.msgpack;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+
+// Read the compiler runtime's actual allocation-delta counter, with allocator
+// statistics enabled. The integration script supplies this read-only C ABI.
+extern fn traversal_live_bytes() -> u64;
+
+// The encoded fixture belongs to the caller. This transport borrows it; neither
+// the lease nor the parser owns it. Typed output is constructed only at EOF.
+struct Transport { bytes: const u8[:], position: i64 = 0, chunk: i64, polls: u64 = 0, read_bytes: u64 = 0 }
+fn read_source(state: Transport&, offered: u8[:]) -> goose_wire_source::SourcePoll {
+    state.polls++;
+    if state.position == state.bytes.len { return goose_wire_source::SourcePoll { 0, goose_wire_source::PollStatus.End }; }
+    let count = min(min(offered.len, state.chunk), state.bytes.len - state.position);
+    for i in count { offered[i] = state.bytes[state.position + i]; }
+    state.position += count;
+    state.read_bytes += count as u64;
+    return goose_wire_source::SourcePoll { count as u64, goose_wire_source::PollStatus.Data };
+}
+struct Measurement {
+    parser: u64 = 0, source: u64 = 0, pull: u64 = 0,
+    workspace: u64 = 0, document_other: u64 = 0,
+    boundary_document: u64 = 0, boundary_arrays: u64 = 0, boundary_payload: u64 = 0,
+    native_live_delta: u64 = 0, native_unclassified: u64 = 0, read_bytes: u64 = 0,
+    parse_work: u64 = 0, decode_work: u64 = 0,
+    input_bytes: u64 = 0, tokens: u64 = 0,
+    peak_spool: u64 = 0, peak_decoded: u64 = 0,
+    peak_scratch: u64 = 0, peak_result: u64 = 0, polls: u64 = 0
+}
+// Fixed parsers can be measured as complete inline values. Root owners cannot:
+// root cursor fields below are measured extents, NOT a physical-capacity claim.
+fn parser_storage(parser: goose_wire_json::Parser&) -> u64 { return storage_size(parser); }
+fn parser_storage(parser: goose_wire_msgpack_stream::Parser&) -> u64 { return storage_size(parser); }
+fn parser_storage(parser: goose_wire_cbor_stream::Parser&) -> u64 {
+    return storage_size(parser.saved) + storage_size(parser.limits) + storage_size(parser.offset) +
+        storage_size(parser.argument) + storage_size(parser.remaining);
+}
+fn parser_storage(parser: goose_wire_source::PostcardInput&) -> u64 {
+    return storage_size(parser.parser.saved) + storage_size(parser.parser.limits) +
+        storage_size(parser.parser.offset) + storage_size(parser.parser.argument) +
+        storage_size(parser.parser.remaining) + storage_size(parser.parser.utf8);
+}
+fn document_arrays(doc: goose_wire_tape::DocumentOwner&) -> u64 {
+    return (bytes_of(doc.tokens).len + bytes_of(doc.bytes).len + bytes_of(doc.annotations).len +
+        bytes_of(doc.spans).len + bytes_of(doc.text_regions).len) as u64;
+}
+fn workspace_arrays(ws: goose_wire_workspace::DecodeWorkspace&) -> u64 {
+    return (bytes_of(ws.tokens).len + bytes_of(ws.bytes).len + bytes_of(ws.frames).len +
+        bytes_of(ws.slots).len + bytes_of(ws.indices).len + bytes_of(ws.path).len +
+        bytes_of(ws.cursors).len + bytes_of(ws.numeric_numerator).len +
+        bytes_of(ws.numeric_denominator).len + bytes_of(ws.numeric_comparison).len) as u64;
+}
+fn document_fields(doc: goose_wire_tape::DocumentOwner&) -> u64 {
+    return storage_size(doc.decoded_text_bytes) + storage_size(doc.source_length) +
+        storage_size(doc.source_identity) + storage_size(doc.source_epoch) + storage_size(doc.source_base) +
+        storage_size(doc.billing_workspace) + storage_size(doc.billing_generation) +
+        storage_size(doc.billed_bytes) + storage_size(doc.billed_tokens) + storage_size(doc.storage) +
+        storage_size(doc.identity) + storage_size(doc.epoch) + storage_size(doc.retired) +
+        storage_size(doc.published) + storage_size(doc.domain) + storage_size(doc.format) +
+        storage_size(doc.profile) + storage_size(doc.model_human_readable) +
+        storage_size(doc.validation_flags) + storage_size(doc.max_depth);
+}
+fn check_leaf(text: const u8[:], bytes: const u8[:], n: i64) {
+    assert(text.len == n && bytes.len == n);
+    for i in n {
+        assert(text[i] == ('a' + i % 26) as u8);
+        assert(bytes[i] == (i % 251) as u8);
+    }
+}
+fn leaf(n: i64) -> traversal_fixture::Leaf {
+    var text: u8[>..] = [];
+    var bytes: u8[>..] = [];
+    for i in n { text.push(('a' + i % 26) as u8); bytes.push((i % 251) as u8); }
+    return traversal_fixture::Leaf { text: text, bytes: bytes };
+}
+fn shallow(n: i64) -> traversal_fixture::Shallow { return traversal_fixture::Shallow { leaf(n) }; }
+fn deep(n: i64) -> traversal_fixture::Deep {
+    return traversal_fixture::Deep { traversal_fixture::Level15 {
+        traversal_fixture::Level14 { traversal_fixture::Level13 {
+        traversal_fixture::Level12 { traversal_fixture::Level11 {
+        traversal_fixture::Level10 { traversal_fixture::Level09 {
+        traversal_fixture::Level08 { traversal_fixture::Level07 {
+        traversal_fixture::Level06 { traversal_fixture::Level05 {
+        traversal_fixture::Level04 { traversal_fixture::Level03 {
+        traversal_fixture::Level02 { traversal_fixture::Level01 { leaf(n) }
+        } } } } } } } } } } } } } } };
+}
+fn nested(n: i64) -> traversal_fixture::Nested {
+    return traversal_fixture::Nested { shallow(n), deep(n), [leaf(n), leaf(n)] };
+}
+fn format_name(format: goose_wire_model::Format) -> const u8[:] {
+    if format == goose_wire_model::Format.JSON { return "json"; }
+    if format == goose_wire_model::Format.CBOR { return "cbor"; }
+    if format == goose_wire_model::Format.MessagePack { return "msgpack"; }
+    assert(format == goose_wire_model::Format.Postcard);
+    return "postcard";
+}
+fn mapping_profile(doc: goose_wire_tape::DocumentOwner&) -> u64 {
+    // Postcard's retained Model document profile is its descriptor type ID,
+    // not the public wire mapping profile (which this fixture fixes to zero).
+    return if doc.format == goose_wire_model::Format.Postcard { 0 } else { doc.profile };
+}
+// Independent preorder interval oracle: walk EVERY retained token by ordinal
+// with a stack of enclosing intervals, rather than following the decoder's
+// token.next sibling jumps. DFS edge identity (not callback count) is the
+// witness: https://www.boost.org/doc/libs/1_91_0/libs/graph/doc/depth_first_search.html
+// Its O(V+E) traversal and O(depth) frontier suit this already-retained tree.
+// All oracle/trace allocation is test-only and occurs after parser sampling.
+fn assert_structural_once(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
+                          model: const u8[:], n: i64) {
+    assert(doc.published && doc.tokens.len > 1 && doc.tokens.len <= 4097);
+    assert(doc.tokens[0].next == doc.tokens.len as u32);
+    var parents: u32[>..] = []; parents.resize(doc.tokens.len, 0xFFFFFFFF);
+    var visits: u32[>..] = []; visits.resize(doc.tokens.len, 0);
+    var active: u32[>..] = [];
+    var depth: i64 = 0;
+    for token, ordinal in doc.tokens {
+        let index = ordinal as u32;
+        assert(token.next > index && token.next <= doc.tokens.len as u32);
+        while active.len != 0 && index >= doc.tokens[active[active.len - 1]].next {
+            active.resize(active.len - 1, 0);
+        }
+        if index != 0 {
+            assert(active.len != 0);
+            parents[index] = active[active.len - 1];
+            assert(token.next <= doc.tokens[parents[index]].next);
+        }
+        if goose_wire_model::compound(token.kind) { active.push(index); }
+        depth = max(depth, active.len);
+    }
+    var maximum: u32 = 0;
+    var missing: u32 = 0;
+    var unexpected: u32 = 0;
+    assert(ws.test_traversal_edges.len == doc.tokens.len - 1);
+    for edge in ws.test_traversal_edges {
+        if edge.owner != doc.identity || edge.epoch != doc.epoch { unexpected++; }
+        assert(edge.child > 0 && edge.child < doc.tokens.len as u32);
+        if edge.parent != parents[edge.child] { unexpected++; }
+        if edge.next != doc.tokens[edge.child].next { unexpected++; }
+        visits[edge.child]++;
+        maximum = max(maximum, visits[edge.child]);
+        assert(visits[edge.child] == 1);
+    }
+    assert(visits[0] == 0);
+    for index in doc.tokens.len - 1 { if visits[index + 1] == 0 { missing++; } }
+    assert(maximum == 1 && missing == 0 && unexpected == 0);
+    // Cursor.peek reads ONE header; it does not iterate descendants. Repeated
+    // fixed header checks (e.g. wire-bytes JSON fallback) are not edge rescans.
+    assert(ws.test_failure_plan.traversal_metadata_peeks > 0);
+    assert(ws.test_failure_plan.traversal_metadata_peeks <= doc.tokens.len as u64 * 4);
+    print("structural_traversal={\"model\":\"", model, "\",\"format\":\"", format_name(doc.format),
+        "\",\"profile\":", mapping_profile(doc), ",\"retained_document_profile\":", doc.profile, ",\"payload_length\":", n,
+        ",\"scope\":\"ordinary_generated_record_array_decode\",\"untagged_replay_excluded\":true",
+        ",\"retained_tokens\":", doc.tokens.len, ",\"expected_edges\":", doc.tokens.len - 1,
+        ",\"observed_edges\":", ws.test_traversal_edges.len, ",\"max_edge_multiplicity\":", maximum,
+        ",\"missing_edges\":", missing, ",\"unexpected_edges\":", unexpected, ",\"retained_depth\":", depth,
+        ",\"cursor_metadata_peeks\":", ws.test_failure_plan.traversal_metadata_peeks,
+        ",\"trace_limit\":", ws.test_failure_plan.traversal_limit,
+        ",\"oracle\":\"ordinal_interval_parent_set\",\"edge_set_equal\":true}");
+}
+fn wipe(doc: goose_wire_tape::DocumentOwner&, parsews: goose_wire_workspace::DecodeWorkspace&) {
+    for i in doc.bytes.len { doc.bytes[i] = 0xEE; }
+    assert(goose_wire_tape::reset(doc, parsews));
+}
+// encode_value, descriptor and decode_checked overloads are emitted by the
+// orchestration script from manifest.roots public API identities, never guessed.
+
+fn consume<P, T>(parser: P&, expected: T&, input: const u8[:], n: i64, chunk: i64,
+                  doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, counted: bool,
+                  stop_mode: u8 = 0) -> Measurement {
+    var transport = Transport { bytes: input, chunk: chunk };
+    var source = goose_wire_source::SourceLease<Transport> { state: transport };
+    if counted { assert(goose_wire_source::set_message_count(source, 1)); }
+    var pull = goose_wire_source::PullState {};
+    assert(goose_wire_source::bind(pull, parser, source, doc, ws));
+    var measured = Measurement {};
+    let fixed_parser = parser_storage(parser);
+    let fixed_source = storage_size(source.buffer);
+    let fixed_pull = storage_size(pull.saved) + storage_size(pull.limits) + storage_size(pull.consumed);
+    // Baseline is after fixtures, descriptor graph, and parser construction.
+    // Their backing is external; differences below include only live growth
+    // during parsing, not encoded input, expected values, or typed output.
+    let native_baseline = traversal_live_bytes();
+    var sampled = false;
+    loop {
+        let result = goose_wire_source::poll_step(pull, parser, source, doc, ws, 4096, read_source);
+        // Each feed consumes the entire offered chunk; poison it BEFORE the
+        // next call, including completed roots. No retained transport byte may
+        // influence later parsing, typed construction, or output lifetime.
+        if result != goose_wire_source::Status.Error { assert(source.position == source.length); }
+        for i in source.buffer.len { source.buffer[i] = 0xDD; }
+        assert(source.buffer.len == 4096 && source.retained_bytes == 4096 && source.peak_retained_bytes == 4096);
+        assert(parser_storage(parser) == fixed_parser && storage_size(source.buffer) == fixed_source);
+        assert(ws.accounting.input_bytes == source.consumed_bytes && pull.consumed == source.consumed_bytes);
+        measured.parser = max(measured.parser, parser_storage(parser));
+        measured.source = max(measured.source, storage_size(source.buffer));
+        measured.pull = max(measured.pull, fixed_pull);
+        let workspace = workspace_arrays(ws);
+        measured.workspace = max(measured.workspace, workspace);
+        let arrays = document_arrays(doc);
+        let owned = document_fields(doc) + arrays;
+        measured.document_other = max(measured.document_other, document_fields(doc));
+        let live = traversal_live_bytes();
+        assert(live >= native_baseline);
+        let delta = live - native_baseline;
+        assert(delta >= arrays + workspace);
+        measured.native_live_delta = max(measured.native_live_delta, delta);
+        measured.native_unclassified = max(measured.native_unclassified, delta - arrays - workspace);
+        assert(ws.accounting.peak_components.byte_spool == 0);
+        if result == goose_wire_source::Status.NeedInput && !sampled &&
+           source.consumed_bytes >= (n / 2) as u64 && source.consumed_bytes < n as u64 {
+            assert(result == goose_wire_source::Status.NeedInput && !doc.published);
+            sampled = true;
+            measured.boundary_document = owned;
+            measured.boundary_arrays = arrays;
+            measured.boundary_payload = doc.bytes.len as u64;
+            // At a live large-payload boundary, cancellation or an input limit
+            // must reclaim provisional syntax, reservations and source binding.
+            if stop_mode == 1 {
+                assert(!goose_wire_source::cancel(pull, parser, source, doc, ws));
+                assert(ws.error.category == goose_wire_error::Category.Cancelled);
+                assert(!doc.published && doc.tokens.len == 0 && doc.bytes.len == 0);
+                assert(ws.frames.len == 0 && ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+                assert(ws.accounting.result_bytes == 4096 && ws.accounting.retained_tokens == 0);
+                assert(goose_wire_source::reset(pull, source, ws));
+                assert(goose_wire_source::discard(source, ws));
+                assert(ws.accounting.result_bytes == 0 && source.billed_bytes == 0);
+                return measured;
+            }
+        }
+        if result == goose_wire_source::Status.Error {
+            assert(stop_mode == 2 && ws.error.category == goose_wire_error::Category.LimitExceeded);
+            assert(!doc.published && doc.tokens.len == 0 && doc.bytes.len == 0);
+            assert(ws.frames.len == 0 && ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+            assert(ws.accounting.result_bytes == 4096 && ws.accounting.retained_tokens == 0);
+            assert(goose_wire_source::reset(pull, source, ws));
+            assert(goose_wire_source::discard(source, ws));
+            assert(ws.accounting.result_bytes == 0 && source.billed_bytes == 0);
+            return measured;
+        }
+        if result == goose_wire_source::Status.ValueComplete { break; }
+        assert(result == goose_wire_source::Status.NeedInput && !doc.published);
+    }
+    assert(stop_mode == 0 && doc.published);
+    assert(n < 65536 || sampled);
+    assert(source.fetched_bytes == input.len as u64 && source.consumed_bytes == input.len as u64);
+    assert(transport.position == input.len && ws.accounting.input_bytes == input.len as u64);
+    assert(transport.read_bytes == input.len as u64);
+    assert(doc.source_length == input.len as u64 && doc.source_identity == source.identity);
+    assert(ws.accounting.scratch_bytes == 0 && ws.frames.len == 0);
+    measured.parse_work = ws.accounting.work;
+    measured.input_bytes = ws.accounting.input_bytes;
+    measured.tokens = ws.accounting.tokens;
+    measured.peak_spool = ws.accounting.peak_components.byte_spool;
+    measured.peak_decoded = ws.accounting.peak_components.decoded_text;
+    measured.peak_scratch = ws.accounting.peak_scratch_bytes;
+    measured.peak_result = ws.accounting.peak_result_bytes;
+    measured.polls = transport.polls;
+    measured.read_bytes = transport.read_bytes;
+    assert(goose_wire_source::reset(pull, source, ws));
+    assert(goose_wire_source::release(source, ws));
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    // Exact observation is deliberately scoped to the small payload fixtures.
+    // Large-payload runs keep their original allocator/work measurement scope.
+    if n == 17 { assert(goose_wire_workspace::configure_test_traversal(codecws, 4096)); }
+    decode_checked(expected, doc, ws, codecws, n);
+    assert(codecws.accounting.input_bytes == 0 && codecws.accounting.tokens == 0);
+    assert(codecws.accounting.model_tokens == 0 && codecws.accounting.wire_tokens == 0);
+    assert(codecws.accounting.scratch_bytes == 0 && codecws.frames.len == 0 && codecws.path.len == 0);
+    assert(codecws.accounting.peak_components.byte_spool == 0);
+    measured.decode_work = codecws.accounting.work;
+    assert(goose_wire_workspace::reset(codecws));
+    assert(codecws.test_traversal_edges.len == 0 && codecws.test_failure_plan.traversal_limit == 0);
+    assert(ws.accounting.result_bytes == 0 && ws.accounting.retained_tokens == 0);
+    return measured;
+}
+fn parsed<T>(expected: T&, input: const u8[:], context: goose_wire_descriptor::MappingContext,
+             n: i64, chunk: i64, stop_mode: u8 = 0) -> Measurement {
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    if stop_mode == 2 { ws.limits.input_bytes = (n / 2) as u64; }
+    var doc = goose_wire_tape::DocumentOwner {};
+    if context.format == goose_wire_model::Format.JSON {
+        var parser = goose_wire_json::Parser {};
+        assert(goose_wire_json::begin(parser, doc, ws));
+        return consume(parser, expected, input, n, chunk, doc, ws, false, stop_mode);
+    }
+    if context.format == goose_wire_model::Format.CBOR {
+        var parser = goose_wire_cbor_stream::Parser {};
+        assert(goose_wire_cbor_stream::begin(parser, doc, ws));
+        return consume(parser, expected, input, n, chunk, doc, ws, false, stop_mode);
+    }
+    if context.format == goose_wire_model::Format.MessagePack {
+        var parser = goose_wire_msgpack_stream::Parser {};
+        assert(goose_wire_msgpack_stream::begin(parser, doc, ws));
+        return consume(parser, expected, input, n, chunk, doc, ws, false, stop_mode);
+    }
+    assert(context.format == goose_wire_model::Format.Postcard && context.profile == 0);
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    var graphws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, graphws, context));
+    var native = goose_wire_postcard_stream::Parser {};
+    assert(goose_wire_postcard_stream::begin(native, graph, descriptor(expected), doc, ws));
+    var parser = goose_wire_source::PostcardInput { parser: native, graph: graph };
+    return consume(parser, expected, input, n, chunk, doc, ws, true, stop_mode);
+}
+fn report(name: const u8[:], context: goose_wire_descriptor::MappingContext, n: i64, chunk: i64, m: const Measurement&) {
+    print("traversal ", name, " format=", context.format, " n=", n, " chunk=", chunk,
+        " parser_inline_or_cursor_fields=", m.parser, " source_inline_buffer=", m.source, " pull_fixed_fields=", m.pull,
+        " parse_ws_element_extent_peak=", m.workspace, " doc_fixed_fields=", m.document_other,
+        " boundary_doc_fields_plus_arrays=", m.boundary_document, " boundary_declared_array_extents=", m.boundary_arrays,
+        " native_live_delta_peak=", m.native_live_delta, " native_unclassified_live_peak=", m.native_unclassified,
+        " boundary_payload=", m.boundary_payload, " actual_source_read_bytes=", m.read_bytes, " admission_bytes=", m.input_bytes,
+        " parse_metered_work=", m.parse_work, " decode_metered_work=", m.decode_work,
+        " peak_byte_spool=", m.peak_spool, " peak_decoded_text=", m.peak_decoded,
+        " peak_scratch=", m.peak_scratch, " peak_result=", m.peak_result, " polls=", m.polls);
+}
+fn exercise<T, E>(name: const u8[:], expected: T&, encoder: E&, context: goose_wire_descriptor::MappingContext,
+                  n: i64, chunk: i64, stop_mode: u8 = 0) -> Measurement {
+    var encodews = goose_wire_workspace::DecodeWorkspace {};
+    assert(encode_value(expected, encoder, encodews));
+    // Freeze the grow-shrink encoder's wire fixture into a caller-owned
+    // grow-only source ONCE, before parser construction and native baseline
+    // sampling. Transport may store this stable borrow; it cannot store a
+    // borrow into encoder.output's grow-shrink storage. This fixture copy is
+    // external, not parser/transport-owned memory or measured parse growth.
+    var input: u8[>..] = [];
+    input.append(encoder.output);
+    let m = parsed(expected, input, context, n, chunk, stop_mode);
+    if stop_mode == 0 { report(name, context, n, chunk, m); }
+    return m;
+}
+fn run<T>(name: const u8[:], expected: T&, context: goose_wire_descriptor::MappingContext,
+          n: i64, chunk: i64, stop_mode: u8 = 0) -> Measurement {
+    if context.format == goose_wire_model::Format.JSON {
+        var encoder = goose_wire_direct_json::Encoder {};
+        return exercise(name, expected, encoder, context, n, chunk, stop_mode);
+    }
+    if context.format == goose_wire_model::Format.CBOR {
+        var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> {};
+        return exercise(name, expected, encoder, context, n, chunk, stop_mode);
+    }
+    if context.format == goose_wire_model::Format.MessagePack {
+        var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> {};
+        return exercise(name, expected, encoder, context, n, chunk, stop_mode);
+    }
+    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::Postcard> {};
+    return exercise(name, expected, encoder, context, n, chunk, stop_mode);
+}
+fn bounded(a: const Measurement&, b: const Measurement&) {
+    assert(a.parser == b.parser && a.source == b.source && a.pull == b.pull);
+    assert(a.workspace == b.workspace && a.document_other == b.document_other);
+    assert(a.peak_spool == 0 && b.peak_spool == 0);
+    assert(a.boundary_payload > 0 && b.boundary_payload > 0);
+    assert(a.boundary_document - a.boundary_arrays == b.boundary_document - b.boundary_arrays);
+    // This residual is measured native live growth minus declared document and
+    // workspace element regions, not a sum presented as physical capacity.
+    assert(max(a.native_unclassified, b.native_unclassified) -
+        min(a.native_unclassified, b.native_unclassified) <= 4096);
+}
+fn main() {
+    for format in [goose_wire_model::Format.JSON, goose_wire_model::Format.CBOR, goose_wire_model::Format.MessagePack, goose_wire_model::Format.Postcard] {
+        let context = goose_wire_descriptor::MappingContext { format, if format == goose_wire_model::Format.Postcard { 0 } else { 1 } };
+        var s0 = shallow(17); var s1 = shallow(65536); var s2 = shallow(131072);
+        var d0 = deep(17); var d1 = deep(65536); var d2 = deep(131072);
+        var branch = nested(17);
+        run("nested", branch, context, 17, 4096);
+        let small_s = run("shallow", s0, context, 17, 4096);
+        let large_s = run("shallow", s1, context, 65536, 4096);
+        let twice_s = run("shallow", s2, context, 131072, 4096);
+        let small_d = run("deep", d0, context, 17, 4096);
+        let large_d = run("deep", d1, context, 65536, 4096);
+        let twice_d = run("deep", d2, context, 131072, 4096);
+        bounded(large_s, twice_s); bounded(large_d, twice_d);
+        // Actual semantic-copy and cursor operations, not raw-byte-read counts.
+        // Ancestors add fixed work, never multiply the leaf-size growth term.
+        assert(large_s.decode_work >= small_s.decode_work && large_d.decode_work >= small_d.decode_work);
+        assert(large_s.decode_work - small_s.decode_work == large_d.decode_work - small_d.decode_work);
+        let growth_s = large_s.parse_work - small_s.parse_work;
+        let growth_d = large_d.parse_work - small_d.parse_work;
+        // Poll/block alignment can differ by a fixed amount at container edges.
+        assert(max(growth_s, growth_d) - min(growth_s, growth_d) <= 4096);
+        for chunk in [1, 7, 257] {
+            let split_s = run("shallow-partition", s0, context, 17, chunk);
+            let split_d = run("deep-partition", d0, context, 17, chunk);
+            assert(split_s.input_bytes == small_s.input_bytes && split_s.tokens == small_s.tokens);
+            assert(split_d.input_bytes == small_d.input_bytes && split_d.tokens == small_d.tokens);
+            assert(split_s.decode_work == small_s.decode_work && split_d.decode_work == small_d.decode_work);
+        }
+        let split_large = run("deep-partition", d1, context, 65536, 257);
+        assert(split_large.input_bytes == large_d.input_bytes && split_large.tokens == large_d.tokens);
+        assert(split_large.decode_work == large_d.decode_work);
+        run("cancel", d1, context, 65536, 4096, 1);
+        run("limit", d1, context, 65536, 4096, 2);
+    }
+    print("root C-stack headers are not measured; root field extents are not total ownership; allocator live growth excludes external fixtures; region backing/highwater are reported separately and are not physical residency");
+    print("native structural/storage proofs complete; structural_traversal records report actual retained edge advances; input_bytes is admission and work is metered operations");
+}

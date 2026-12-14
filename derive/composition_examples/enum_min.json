@@ -1,0 +1,16 @@
+{
+  "formats": ["json", "cbor", "msgpack", "postcard"],
+  "roots": ["composition_fixture::EnumBoundary"],
+  "types": {
+    "composition_fixture::EnumBoundary": {
+      "fields": {
+        "value": {
+          "as": {
+            "kind": "integer_enum",
+            "discriminants": {"Ready": 7, "Busy": 9, "Other": -9223372036854775808}
+          }
+        }
+      }
+    }
+  }
+}

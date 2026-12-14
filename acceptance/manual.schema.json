@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:goose:acceptance:manual-evidence:1",
+  "title": "Current-input, per-requirement manual acceptance evidence",
+  "description": "A reviewer attests only the explicit complete row contracts. The acceptance runner additionally verifies current input identity, contract digests, source/report hashes, successful observed commands and individual proof assertions. This schema describes input, not passing evidence.",
+  "type": "object",
+  "required": ["schema", "input_id", "reviewer", "requirements"],
+  "properties": {
+    "schema": {"const": "goose.acceptance-manual/1"},
+    "input_id": {"$ref": "#/$defs/sha256"},
+    "reviewer": {"type": "string", "minLength": 1},
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["requirement", "finding", "sources"],
+        "properties": {
+          "requirement": {"type": "string", "minLength": 1},
+          "finding": {"type": "string", "minLength": 1},
+          "sources": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["path", "sha256", "lines", "reason"],
+              "properties": {
+                "path": {"type": "string", "minLength": 1},
+                "sha256": {"$ref": "#/$defs/sha256"},
+                "lines": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}},
+                "reason": {"type": "string", "minLength": 1}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "requirements": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "contract_sha256", "status", "unproven", "rationale", "coverage", "coverage_bindings", "proof"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "contract_sha256": {"$ref": "#/$defs/sha256"},
+          "status": {"enum": ["implemented-and-passed", "specified-rejection-passed", "terminal-observation-required"]},
+          "unproven": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "rationale": {"type": "string", "minLength": 1},
+          "coverage": {
+            "type": "object",
+            "required": ["behavior", "failure", "interoperability", "format_restrictions"],
+            "properties": {
+              "behavior": {"type": "string", "minLength": 1},
+              "failure": {"type": "string", "minLength": 1},
+              "interoperability": {"type": "string", "minLength": 1},
+              "format_restrictions": {"type": "string", "minLength": 1}
+            },
+            "additionalProperties": false
+          },
+          "proof": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/proof"}},
+          "coverage_bindings": {
+            "type": "object",
+            "required": ["behavior", "failure", "interoperability", "format_restrictions"],
+            "properties": {
+              "behavior": {"$ref": "#/$defs/coverage_binding"},
+              "failure": {"$ref": "#/$defs/coverage_binding"},
+              "interoperability": {"$ref": "#/$defs/coverage_binding"},
+              "format_restrictions": {"$ref": "#/$defs/coverage_binding"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "allOf": [{
+          "if": {"properties": {"status": {"const": "terminal-observation-required"}}},
+          "then": {"properties": {
+            "id": {"enum": ["validation.ledger", "validation.format-restrictions", "build.acceptance-report", "build.single-command"]},
+            "unproven": {"const": ["Current-run terminal verification is required."]}
+          }},
+          "else": {"properties": {"unproven": {"maxItems": 0}}}
+        }],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "coverage_binding": {
+      "type": "object",
+      "required": ["applicability", "reason", "proofs"],
+      "properties": {
+        "applicability": {"enum": ["required", "not-applicable"]},
+        "reason": {"type": "string", "minLength": 1},
+        "proofs": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 0}}
+      },
+      "allOf": [{
+        "if": {"properties": {"applicability": {"const": "required"}}},
+        "then": {"properties": {"proofs": {"minItems": 1}}}
+      }],
+      "additionalProperties": false
+    },
+    "proof": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "command", "path", "sha256", "anchors", "execution_reason"],
+          "properties": {
+            "kind": {"const": "assertion"},
+            "command": {"type": "string", "minLength": 1},
+            "path": {"type": "string", "minLength": 1},
+            "sha256": {"$ref": "#/$defs/sha256"},
+            "execution_reason": {"type": "string", "minLength": 1},
+            "anchors": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object", "required": ["text", "occurrences"],
+                "properties": {
+                  "text": {"type": "string", "minLength": 1},
+                  "occurrences": {"type": "integer", "minimum": 1},
+                  "line": {"type": "integer", "minimum": 1}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "command", "pointer", "equals"],
+          "properties": {
+            "kind": {"const": "json"},
+            "command": {"type": "string", "minLength": 1},
+            "artifact": {"type": "string", "minLength": 1},
+            "pointer": {"type": "string"},
+            "equals": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "path", "pointer", "equals"],
+          "properties": {
+            "kind": {"const": "manual"},
+            "path": {"type": "string", "minLength": 1},
+            "pointer": {"type": "string"},
+            "equals": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "artifact", "pointer", "equals"],
+          "properties": {
+            "kind": {"const": "benchmark"},
+            "artifact": {"enum": ["metadata.json", "summary.json", "thresholds.json"]},
+            "pointer": {"type": "string"},
+            "equals": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "reviewer", "observation", "sources"],
+          "properties": {
+            "kind": {"const": "source-review"},
+            "reviewer": {"type": "string", "minLength": 1},
+            "observation": {"type": "string", "minLength": 1},
+            "sources": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["path", "sha256", "function", "lines", "finding", "anchors"],
+                "properties": {
+                  "path": {"type": "string", "minLength": 1},
+                  "sha256": {"$ref": "#/$defs/sha256"},
+                  "function": {"type": "string", "minLength": 1},
+                  "lines": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}},
+                  "finding": {"type": "string", "minLength": 1},
+                  "anchors": {
+                    "type": "array", "minItems": 1,
+                    "items": {
+                      "type": "object", "required": ["text", "occurrences"],
+                      "properties": {
+                        "text": {"type": "string", "minLength": 1},
+                        "occurrences": {"type": "integer", "minimum": 1},
+                        "line": {"type": "integer", "minimum": 1}
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "check"],
+          "properties": {
+            "kind": {"const": "terminal"},
+            "check": {"enum": ["validation.ledger", "validation.format-restrictions", "build.acceptance-report", "build.single-command"]}
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

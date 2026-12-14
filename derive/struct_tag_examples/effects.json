@@ -1,0 +1,53 @@
+{
+  "formats": ["json", "cbor", "msgpack"],
+  "adapters": {
+    "struct_tag_fixture::first_u16": {
+      "serialize": "struct_tag_fixture::write_u16",
+      "deserialize": "struct_tag_fixture::first",
+      "wire_type": "u16",
+      "fidelity": "exact"
+    },
+    "struct_tag_fixture::second_u16": {
+      "serialize": "struct_tag_fixture::write_u16",
+      "deserialize": "struct_tag_fixture::second",
+      "wire_type": "u16",
+      "fidelity": "exact"
+    }
+  },
+  "effects": {
+    "struct_tag_fixture::first": "contextual",
+    "struct_tag_fixture::second": "contextual",
+    "struct_tag_fixture::omitted": "contextual",
+    "struct_tag_fixture::remote_get": "contextual",
+    "struct_tag_fixture::remote_construct": "contextual",
+    "struct_tag_fixture::kept": "contextual"
+  },
+  "types": {
+    "struct_tag_fixture::Effects": {
+      "tag": "type", "rename": "Effects", "rename_all": "camelCase", "deny_unknown_fields": true,
+      "fields": {"first_value": {"with": "struct_tag_fixture::first_u16"}, "second_value": {"with": "struct_tag_fixture::second_u16"}}
+    },
+    "struct_tag_fixture::Omitted": {
+      "tag": "type", "rename": "Omitted",
+      "fields": {"value": {"skip_serializing_if": "struct_tag_fixture::omitted"}, "ignored": {"skip": true, "rename": "type"}}
+    },
+    "struct_tag_fixture::Child": {
+      "tag": "kind", "rename": "Child", "fields": {"value": {"with": "struct_tag_fixture::second_u16"}}
+    },
+    "struct_tag_fixture::FlatOuter": {
+      "tag": "type", "rename": "Outer",
+      "fields": {"extras": {"capture": true}, "before": {"with": "struct_tag_fixture::first_u16"}, "child": {"flatten": true}}
+    },
+    "struct_tag_fixture::Borrowed": {
+      "tag": "type", "rename": "Borrowed", "fields": {"text": {"wire": "text", "borrow": true}}
+    },
+    "struct_tag_fixture::Remote": {
+      "remote": "struct_tag_fixture::RemoteWire",
+      "constructor": "struct_tag_fixture::remote_construct",
+      "fields": {"value": {"getter": "struct_tag_fixture::remote_get"}}
+    },
+    "struct_tag_fixture::RemoteWire": {
+      "tag": "type", "rename": "Surrogate", "fields": {"value": {"skip_serializing_if": "struct_tag_fixture::kept"}}
+    }
+  }
+}

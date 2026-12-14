@@ -1,0 +1,58 @@
+{
+  "schema": "goose.token-layout-contract/1",
+  "capability": "tape.layout",
+  "source": "compiler-conformance/token_layout.goose",
+  "native_probe": "compiler-conformance/token_layout_native.c",
+  "type_origin": "goose_wire_model::Token",
+  "expected_placement": "fixed",
+  "expected_size": 32,
+  "expected_alignment": 1,
+  "fields": [
+    {"name": "kind", "storage": "u8", "c_type": "uint8_t", "offset": 0},
+    {"name": "flags", "storage": "u8", "c_type": "uint8_t", "offset": 1},
+    {"name": "reserved", "storage": "u16", "c_type": "uint16_t", "offset": 2},
+    {"name": "next", "storage": "u32", "c_type": "uint32_t", "offset": 4},
+    {"name": "a", "storage": "u64", "c_type": "uint64_t", "offset": 8},
+    {"name": "b", "storage": "u64", "c_type": "uint64_t", "offset": 16},
+    {"name": "c", "storage": "u64", "c_type": "uint64_t", "offset": 24}
+  ],
+  "carrier_discovery": "The unique exported C function whose sole argument and result have the same non-void C type identifies the actual Token carrier. Its named struct definition must be identical in the generated header and translation unit, within each generated pack(1) region.",
+  "measurement": "Compile sizeof, C11 _Alignof, offsetof, native array stride and byte-offset-one embedding against the discovered carrier itself, then exercise its generated export across separate C translation units at -O0 and -O2. No handwritten substitute Token or u8[N] witness is used.",
+  "alignment_scope": "Native packed C carrier and tape element storage alignment; natural uint64_t and escaped-access alias alignment are reported separately. Register allocation and platform ABI lowering are not inferred from _Alignof.",
+  "codegen_proofs": [
+    {
+      "path": "compiler/src/codegen.h",
+      "begin": "    bool IsFix(TypeExpr *t)",
+      "end": "    static constexpr int64_t NATIVE_VALUE_LIMIT",
+      "claim": "The metadata placement determines fixed versus byte-image backend classification. Token is fixed, not a variable u8 image."
+    },
+    {
+      "path": "compiler/src/codegen_types.h",
+      "begin": "inline string CodeGen::CT(TypeExpr *t, bool unaligned)",
+      "end": "inline bool CodeGen::StructLike(TypeExpr *t)",
+      "claim": "A fixed Token is emitted as its real named C struct with fields from the instantiated declaration."
+    },
+    {
+      "path": "compiler/src/codegen_types.h",
+      "begin": "inline void CodeGen::EmitCFields(",
+      "end": "inline void CodeGen::EnsureTagEnum(",
+      "claim": "Fixed member types are emitted from each resolved field type using the natural C scalar spelling, not substituted byte arrays."
+    },
+    {
+      "path": "compiler/src/codegen_emit.h",
+      "begin": "inline string CodeGen::ExportHeader()",
+      "end": "inline void CodeGen::EmitMain()",
+      "claim": "The public native header reuses the actual tdecls under pack(push,1), then restores packing before the host's own declarations."
+    },
+    {
+      "path": "compiler/src/codegen.h",
+      "begin": "        Append(head, \"\\n/* ---- types ---- */\\n#pragma pack(push, 1)\\n\", tdecls, pdata,",
+      "end": "        Append(result, \"\\n/* ---- includes ---- */\\n\", includes,",
+      "claim": "The generated native translation unit uses the same tdecls under pack(push,1), independent of the host witness."
+    }
+  ],
+  "references": [
+    "https://gcc.gnu.org/onlinedocs/gcc/Structure-Layout-Pragmas.html",
+    "ISO C11 6.5.3.4 sizeof and _Alignof; 7.19 offsetof"
+  ]
+}

@@ -1,0 +1,127 @@
+fn baseline_@@FORMAT@@(input: const u8[:]@@GRAPH_PARAMETER@@) -> partition_fixture::Record {
+    reset_hooks();
+    var parser = @@PARSER@@::Parser {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var state = goose_wire_generated::@@STATE@@<@@PARSER@@::Parser> { parser: parser };
+    assert(goose_wire_generated::@@BEGIN@@(state, doc, codecws, parsews@@GRAPH_ARGUMENT@@));
+    let result = goose_wire_generated::@@FEED@@(state, input, true, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+    match result {
+        Value held => {
+            assert(held.consumed == input.len as u64 && state.outcomes.len == 1);
+            assert(partition_fixture::hook_calls == 1 && partition_fixture::hook_workspace == codecws.identity);
+            clean(parsews, codecws, doc);
+            return copy(held.value);
+        },
+        Error rejected => abort(rejected.error.detail),
+        _ => abort("single-offer large root suspended"),
+    }
+}
+fn partitions_@@FORMAT@@(input: const u8[:], expected: partition_fixture::Record&@@GRAPH_PARAMETER@@) {
+    let cuts = boundaries(input);
+    assert(cuts.len > 100 && input.len >= 65536);
+    for seed in 32 {
+        reset_hooks();
+        var parser = @@PARSER@@::Parser {};
+        var doc = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var state = goose_wire_generated::@@STATE@@<@@PARSER@@::Parser> { parser: parser };
+        assert(goose_wire_generated::@@BEGIN@@(state, doc, codecws, parsews@@GRAPH_ARGUMENT@@));
+        var at: i64 = 0;
+        var rng: u64 = seed as u64 + 0x9e3779b97f4a7c15;
+        var offers: u64 = 0;
+        while at < input.len {
+            let count = chunk(input, cuts, at, seed as u64, rng);
+            let final = at + count == input.len;
+            let before = totals(parsews); let codec_before = totals(codecws);
+            let result = goose_wire_generated::@@FEED@@(state, input[at..at + count], final, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+            offers++;
+            advances(before, parsews); advances(codec_before, codecws);
+            assert(parsews.accounting.input_bytes == (at + count) as u64);
+            assert(parsews.accounting.work >= parsews.accounting.input_bytes);
+            assert(parser.offset == (at + count) as u64);
+            match result {
+                NeedInput part => {
+                    assert(!final && part.consumed == count as u64);
+                    assert(state.outcomes.len == 0 && partition_fixture::hook_calls == 0 && codecws.accounting.work == 0);
+                },
+                Value held => {
+                    assert(final && held.consumed == count as u64 && state.outcomes.len == 1);
+                    same(held.value, expected);
+                    assert(partition_fixture::hook_calls == 1 && partition_fixture::hook_workspace == codecws.identity);
+                },
+                Error rejected => abort(rejected.error.detail),
+            }
+            at += count;
+        }
+        assert(offers > 1 && state.state == goose_wire_model::State.Complete);
+        clean(parsews, codecws, doc);
+        let before = totals(parsews); let codec_before = totals(codecws);
+        for repeat in 3 {
+            let result = goose_wire_generated::@@FEED@@(state, "", true, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+            match result { Value held => { assert(held.consumed == 0); same(held.value, expected); }, _ => abort("terminal value changed") }
+            assert(partition_fixture::hook_calls == 1 && state.outcomes.len == 1);
+            unchanged(before, parsews); unchanged(codec_before, codecws);
+            clean(parsews, codecws, doc);
+        }
+    }
+}
+fn cancelled_@@FORMAT@@(input: const u8[:]@@GRAPH_PARAMETER@@) {
+    reset_hooks();
+    var parser = @@PARSER@@::Parser {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var state = goose_wire_generated::@@STATE@@<@@PARSER@@::Parser> { parser: parser };
+    assert(goose_wire_generated::@@BEGIN@@(state, doc, codecws, parsews@@GRAPH_ARGUMENT@@));
+    let partial = goose_wire_generated::@@FEED@@(state, input[..4096], false, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+    match partial { NeedInput part => assert(part.consumed == 4096), _ => abort("large partial input completed") }
+    let before = totals(parsews); let codec_before = totals(codecws);
+    assert(!goose_wire_generated::@@CANCEL@@(state, doc, codecws, parsews@@GRAPH_ARGUMENT@@));
+    assert(state.state == goose_wire_model::State.Cancelled && partition_fixture::hook_calls == 0);
+    advances(before, parsews); advances(codec_before, codecws);
+    clean(parsews, codecws, doc);
+    let terminal = totals(parsews); let codec_terminal = totals(codecws);
+    for repeat in 3 {
+        let result = goose_wire_generated::@@FEED@@(state, "", true, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+        match result { Error rejected => assert(rejected.consumed == 0 && rejected.error.category == goose_wire_error::Category.Cancelled), _ => abort("cancelled decoder changed terminal result") }
+        assert(partition_fixture::hook_calls == 0 && state.outcomes.len == 1);
+        unchanged(terminal, parsews); unchanged(codec_terminal, codecws);
+        clean(parsews, codecws, doc);
+    }
+}
+fn check_@@FORMAT@@() {
+    var source = sample();
+    var bad_source = partition_fixture::Mismatch { source.number, copy(source.text), copy(source.values), true };
+    var encoder = @@ENCODER@@ {};
+    var bad_encoder = @@ENCODER@@ {};
+    var encodews = goose_wire_workspace::DecodeWorkspace {};
+    var bad_encodews = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::@@ENCODE@@(source, encoder, encodews, goose_wire_model::Limits {}));
+    assert(goose_wire_generated::@@BAD_ENCODE@@(bad_source, bad_encoder, bad_encodews, goose_wire_model::Limits {}));
+    @@GRAPH_SETUP@@
+    var expected = baseline_@@FORMAT@@(encoder.output@@GRAPH_ARGUMENT@@);
+    same(expected, source);
+    partitions_@@FORMAT@@(encoder.output, expected@@GRAPH_ARGUMENT@@);
+    cancelled_@@FORMAT@@(encoder.output@@GRAPH_ARGUMENT@@);
+    var truncated = errors_@@FORMAT@@_record(encoder.output[..encoder.output.len - 1], 32@@GRAPH_ARGUMENT@@);
+    assert(truncated.category == goose_wire_error::Category.UnexpectedEnd && truncated.hooks == 0);
+    var typed = errors_@@FORMAT@@_mismatch(bad_encoder.output, 32@@GRAPH_ARGUMENT@@);
+    assert(typed.category == goose_wire_error::Category.TypeMismatch && typed.hooks == 1);
+    assert(typed.expected == goose_wire_model::U128 && typed.observed == goose_wire_model::BOOL);
+    var trailing: u8[>..] = [];
+    trailing.append(encoder.output); trailing.push(255);
+    var malformed = errors_@@FORMAT@@_record(trailing, 32@@GRAPH_ARGUMENT@@);
+    assert(malformed.category == goose_wire_error::Category.Syntax && malformed.hooks == 0);
+    for seed in 32 {
+        let short = errors_@@FORMAT@@_record(encoder.output[..encoder.output.len - 1], seed as u64@@GRAPH_ARGUMENT@@);
+        same_failure(short, truncated);
+        let mismatch = errors_@@FORMAT@@_mismatch(bad_encoder.output, seed as u64@@GRAPH_ARGUMENT@@);
+        same_failure(mismatch, typed);
+        let raw = errors_@@FORMAT@@_record(trailing, seed as u64@@GRAPH_ARGUMENT@@);
+        same_failure(raw, malformed);
+    }
+    print("stream.partitions @@FORMAT@@: large bytes=", encoder.output.len, " seeds=32; value=baseline; hooks=1; typed=", goose_wire_error::name(typed.category), "@", typed.offset, "; truncated=", goose_wire_error::name(truncated.category), "@", truncated.offset, "; malformed=", goose_wire_error::name(malformed.category), "@", malformed.offset);
+}

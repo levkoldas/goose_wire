@@ -1,0 +1,53 @@
+{
+  "formats": ["json"],
+  "effects": {
+    "policy_contract_fixture::paired_encode": "contextual",
+    "policy_contract_fixture::paired_decode": "contextual",
+    "policy_contract_fixture::decode_even": "contextual"
+  },
+  "adapters": {
+    "policy_contract_fixture::shifted": {
+      "serialize": "policy_contract_fixture::paired_encode",
+      "deserialize": "policy_contract_fixture::paired_decode",
+      "wire_type": "u16",
+      "fidelity": "opaque"
+    }
+  },
+  "types": {
+    "policy_contract_fixture::Directional": {
+      "deny_unknown_fields": true,
+      "fields": {"value": {"rename": {"serialize": "emitted", "deserialize": "accepted"}, "alias": ["legacy"]}}
+    },
+    "policy_contract_fixture::RenamedFields": {"rename_all_fields": "camelCase", "deny_unknown_fields": true},
+    "policy_contract_fixture::Skips": {
+      "fields": {
+        "both": {"skip": true},
+        "input_only": {"skip_serializing": true},
+        "output_only": {"skip_deserializing": true}
+      }
+    },
+    "policy_contract_fixture::Transparent": {"transparent": true},
+    "policy_contract_fixture::Custom": {
+      "fields": {
+        "paired": {"with": "policy_contract_fixture::shifted"},
+        "decoded": {"deserialize_with": "policy_contract_fixture::decode_even"}
+      }
+    },
+    "policy_contract_fixture::UnicodeNames": {
+      "deny_unknown_fields": true,
+      "fields": {
+        "composed": {"rename": "é", "alias": ["雪"]},
+        "decomposed": {"rename": "é", "alias": ["𝄞"]}
+      }
+    },
+    "policy_contract_fixture::UnicodeInternal": {
+      "tag": "種",
+      "variants": {"Data": {"rename": "記録", "fields": {"value": {"rename": "値"}}}}
+    },
+    "policy_contract_fixture::UnicodeAdjacent": {
+      "tag": "種",
+      "content": "内容",
+      "variants": {"Data": {"rename": "記録", "fields": {"value": {"rename": "値"}}}}
+    }
+  }
+}

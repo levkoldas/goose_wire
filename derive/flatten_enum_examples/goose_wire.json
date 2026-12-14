@@ -1,0 +1,13 @@
+{
+  "formats": ["json", "cbor", "msgpack"],
+  "types": {
+    "flatten_enum_fixture::Event..": {"tag":"kind", "rename_all_fields":"camelCase", "variants":{
+      "Item":{"rename":"item", "alias":["old"], "fields":{"label_text":{"alias":["legacy"], "deserialize_with":"flatten_enum_fixture::read_label"}}},
+      "Pair":{"rename":"pair", "fields":{"right_text":{"deserialize_with":"flatten_enum_fixture::read_label"}}}, "Ready":{"rename":"ready"}, "Unknown":{"other":true}
+    }},
+    "flatten_enum_fixture::Before":{"fields":{"event":{"flatten":true},"detail":{"flatten":true},"left":{"flatten":true},"right":{"flatten":true}}},
+    "flatten_enum_fixture::After":{"fields":{"left":{"flatten":true},"right":{"flatten":true},"detail":{"flatten":true},"event":{"flatten":true}}},
+    "flatten_enum_fixture::Captured":{"fields":{"extras":{"capture":true},"event":{"flatten":true},"detail":{"flatten":true}}},
+    "flatten_enum_fixture::Collision":{"rename_all":"camelCase", "fields":{"event":{"flatten":true},"label_text":{"skip_serializing_if":"flatten_enum_fixture::omit_empty"}}}
+  }
+}

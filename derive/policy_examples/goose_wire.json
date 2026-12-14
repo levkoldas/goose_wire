@@ -1,0 +1,10 @@
+{
+  "formats": ["json"],
+  "types": {
+    "derive_policy_fixture::Item": {
+      "crate": "framework",
+      "expecting": "a policy fixture item",
+      "bound": {"serialize": ["u8"], "deserialize": ["u8"]}
+    }
+  }
+}

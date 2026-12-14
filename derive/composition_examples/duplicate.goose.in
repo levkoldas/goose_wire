@@ -1,0 +1,47 @@
+import std;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.transcode;
+import .models;
+import .codecs;
+
+fn decoded(input: const u8[:], format: goose_wire_model::Format, collision: bool) {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    if format == goose_wire_model::Format.JSON { assert(goose_wire_json::parse_document(input, doc, ws)); }
+    else if format == goose_wire_model::Format.CBOR { assert(goose_wire_cbor::parse_document(input, doc, ws, goose_wire_model::Limits {})); }
+    else { assert(format == goose_wire_model::Format.MessagePack); assert(goose_wire_msgpack::parse_document(input, doc, ws, goose_wire_msgpack::Options {})); }
+    let result = decode_KeyPolicy(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result {
+        Error &item => assert(collision && item.error.category == goose_wire_error::Category.DuplicateField),
+        Value &item => {
+            assert(!collision && item.value.dictionary.entries.len == 2);
+            assert(item.value.dictionary.entries[0].key == 1 && item.value.dictionary.entries[1].key == 2);
+            match item.value.dictionary.entries[0].value { Some payload => assert(payload.value == 10), None => abort("missing first key value") }
+            match item.value.dictionary.entries[1].value { Some payload => assert(payload.value == 11), None => abort("missing second key value") }
+        }
+    }
+}
+fn wire_case(input: const u8[:], format: goose_wire_model::Format, collision: bool) {
+    if format == goose_wire_model::Format.JSON { decoded(input, format, collision); return; }
+    var source = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {}; var write_ws = goose_wire_workspace::DecodeWorkspace {};
+    var wire: u8[>..<] = [];
+    let completion = goose_wire_transcode::transcode_wire(input, goose_wire_model::Format.JSON, format,
+        source, parse_ws, write_ws, wire, goose_wire_transcode::Options {});
+    assert(completion.success && completion.input_consumed == input.len as u64 && completion.bytes_written == wire.len as u64);
+    decoded(wire, format, collision);
+}
+fn main() {
+    // Distinct observed text keys become the same native u64 only in the typed
+    // adapter. Wire parsers/transcoding must preserve both until that boundary.
+    for format in [goose_wire_model::Format.JSON, goose_wire_model::Format.CBOR, goose_wire_model::Format.MessagePack] {
+        wire_case("{\"dictionary\":{\"01\":\"a\",\"1\":\"b\"}}", format, true);
+        wire_case("{\"dictionary\":{\"01\":\"a\",\"2\":\"b\"}}", format, false);
+    }
+    print("typed key collision fixtures passed for JSON, CBOR, and MessagePack");
+}

@@ -1,0 +1,136 @@
+import std;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.postcard;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.stream;
+import .models;
+import .codecs;
+
+root struct Sink { bytes: u8[>..] = [], ready: bool = true }
+fn poll(sink: Sink&, bytes: const u8[:]) -> goose_wire_stream::SinkPoll {
+    if !sink.ready { return goose_wire_stream::SinkPoll { 0, goose_wire_stream::PollStatus.WouldBlock }; }
+    sink.ready = false;
+    let count = min(bytes.len, 1); sink.bytes.append(bytes[..count]);
+    return goose_wire_stream::SinkPoll { count as u64, goose_wire_stream::PollStatus.WouldBlock };
+}
+fn resumed<E>(encoder: E&, expected: const u8[:]) {
+    var value = struct_tag_fixture::Packet { 7, 300 };
+    var state = goose_wire_generated::@@PACKET_STATE@@<E> { value: value };
+    var ws = goose_wire_workspace::DecodeWorkspace {}; var sink = Sink {};
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    loop {
+        let result = goose_wire_generated::@@PACKET_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result != goose_wire_stream::DrainStatus.Error);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput); sink.ready = true;
+    }
+    assert(sink.bytes == expected && ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+}
+fn decoded(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    let result = decode_Packet(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result {
+        Value item => assert(item.value.first_value == 7 && item.value.second_value == 300),
+        Error item => abort(item.error.detail)
+    }
+}
+fn rejected(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, category: goose_wire_error::Category) {
+    let result = decode_Packet(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result { Error item => assert(item.error.category == category), Value item => abort("invalid discriminator published a value") }
+}
+fn json_wire(expected: const u8[:], directional: const u8[:]) {
+    var encoder = goose_wire_direct_json::Encoder {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    let value = struct_tag_fixture::Packet { 7, 300 };
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == expected);
+    var resumed_encoder = goose_wire_direct_json::Encoder {}; resumed(resumed_encoder, expected);
+    var native = struct_tag_fixture::NativeRoot { 5 };
+    var root_encoder = goose_wire_direct_json::Encoder {}; var root_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(native, root_encoder, root_ws, goose_wire_model::Limits {}));
+    assert(root_encoder.output == "{\"type\":\"NativeRoot\",\"value\":5}");
+    let empty = struct_tag_fixture::Empty {};
+    var empty_encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> { profile: goose_wire_direct_binary::MessagePack { named_structs: false } };
+    var empty_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(empty, empty_encoder, empty_ws, goose_wire_model::Limits {}));
+    assert(empty_encoder.output == "\x91\xA5Empty");
+    var empty_doc = goose_wire_tape::DocumentOwner {}; assert(goose_wire_workspace::reset(empty_ws));
+    assert(goose_wire_msgpack::parse_document(empty_encoder.output, empty_doc, empty_ws, goose_wire_msgpack::Options { named_structs: false }));
+    let empty_result = decode_Empty(goose_wire_tape::root(empty_doc), empty_ws);
+    match empty_result { Value item => {}, Error item => abort(item.error.detail) }
+    var doc = goose_wire_tape::DocumentOwner {}; assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(encoder.output, doc, ws)); decoded(doc, ws);
+    for input in ["{\"secondValue\":300,\"firstValue\":7,\"type\":\"Packet\"}", "{\"type\":\"Packet\",\"firstValue\":7,\"secondValue\":300}"] {
+        assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document(input, doc, ws)); decoded(doc, ws);
+    }
+    for input in ["{\"firstValue\":7,\"secondValue\":300}", "{\"type\":\"wrong\",\"firstValue\":7,\"secondValue\":300}", "{\"type\":7,\"firstValue\":7,\"secondValue\":300}"] {
+        assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document(input, doc, ws));
+        rejected(doc, ws, if input == "{\"firstValue\":7,\"secondValue\":300}" { goose_wire_error::Category.MissingField }
+            else if input == "{\"type\":7,\"firstValue\":7,\"secondValue\":300}" { goose_wire_error::Category.TypeMismatch }
+            else { goose_wire_error::Category.UnknownVariant });
+    }
+    assert(goose_wire_workspace::reset(ws));
+    assert(!goose_wire_json::parse_document("{\"type\":\"Packet\",\"type\":\"Packet\",\"firstValue\":7,\"secondValue\":300}", doc, ws));
+    assert(ws.error.category == goose_wire_error::Category.DuplicateField);
+    var renamed = goose_wire_direct_json::Encoder {}; var renamed_ws = goose_wire_workspace::DecodeWorkspace {};
+    let direction = struct_tag_fixture::Directional { 9 };
+    assert(goose_wire_generated::encode(direction, renamed, renamed_ws, goose_wire_model::Limits {}));
+    assert(renamed.output == directional);
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document("{\"type\":\"WireIn\",\"value\":9}", doc, ws));
+    let accepted = decode_Directional(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match accepted { Value item => assert(item.value.value == 9), Error item => abort(item.error.detail) }
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document(directional, doc, ws));
+    let refused = decode_Directional(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match refused { Error item => assert(item.error.category == goose_wire_error::Category.UnknownVariant), Value item => abort("serialization name accepted in opposite direction") }
+}
+fn parse_binary(input: const u8[:], format: goose_wire_model::Format, named: bool, doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    if format == goose_wire_model::Format.CBOR { assert(goose_wire_cbor::parse_document(input, doc, ws, goose_wire_model::Limits {})); }
+    else if format == goose_wire_model::Format.MessagePack { assert(goose_wire_msgpack::parse_document(input, doc, ws, goose_wire_msgpack::Options { named_structs: named })); }
+    else {
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, 0 }));
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_postcard::decode_exact(input, graph, descriptor_Packet(), doc, ws, goose_wire_model::Limits {}));
+    }
+}
+fn binary_wire<P>(profile: P, format: goose_wire_model::Format, named: bool, expected: const u8[:]) {
+    var encoder = goose_wire_direct_binary::Encoder<P> { profile: profile }; var ws = goose_wire_workspace::DecodeWorkspace {};
+    let value = struct_tag_fixture::Packet { 7, 300 };
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {})); assert(encoder.output == expected);
+    var resumed_encoder = goose_wire_direct_binary::Encoder<P> { profile: profile }; resumed(resumed_encoder, expected);
+    var doc = goose_wire_tape::DocumentOwner {}; parse_binary(encoder.output, format, named, doc, ws); decoded(doc, ws);
+    var wrong: u8[>..] = []; wrong.append(expected);
+    var changed = false;
+    for i in wrong.len - 5 {
+        if wrong[i..(i + 6)] == "Packet" { wrong[i] = 'X'; changed = true; break; }
+    }
+    assert(changed); parse_binary(wrong, format, named, doc, ws); rejected(doc, ws, goose_wire_error::Category.UnknownVariant);
+    if format == goose_wire_model::Format.MessagePack && !named {
+        parse_binary("\x90", format, named, doc, ws); rejected(doc, ws, goose_wire_error::Category.MissingField);
+    }
+}
+fn schema_proofs(serialization_path: const u8[:], deserialization_path: const u8[:], output_path: const u8[:], input_path: const u8[:]) {
+    for direction in [goose_wire_schema::Direction.Serialization, goose_wire_schema::Direction.Deserialization] {
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_generated::describe(graph, options, direction, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 })); assert(goose_wire_descriptor::validate(graph, ws));
+        let packet = graph.types[descriptor_Packet()]; assert(packet.field_count == 3);
+        let discriminator = graph.fields[packet.field_start];
+        assert(goose_wire_descriptor::name(graph, discriminator.name_offset, discriminator.name_length) == "type");
+        assert(graph.types[discriminator.type_id].kind == goose_wire_model::TEXT);
+        assert((discriminator.policies & goose_wire_descriptor::REQUIRED) != 0);
+        var schema = goose_wire_schema::Export {}; assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_schema::export_schema(schema, graph, descriptor_Packet(), direction, options, ws, goose_wire_model::Limits {}));
+        assert(schema.complete); assert(::write_file(if direction == goose_wire_schema::Direction.Serialization { serialization_path } else { deserialization_path }, schema.bytes));
+        var renamed = goose_wire_schema::Export {}; assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_schema::export_schema(renamed, graph, descriptor_Directional(), direction, options, ws, goose_wire_model::Limits {}));
+        assert(renamed.complete); assert(::write_file(if direction == goose_wire_schema::Direction.Serialization { output_path } else { input_path }, renamed.bytes));
+    }
+}

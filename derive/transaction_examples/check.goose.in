@@ -1,0 +1,297 @@
+import std;
+import goose_wire.api;
+import goose_wire.borrowed;
+import goose_wire.decode;
+import goose_wire.json_format;
+import goose_wire.descriptor;
+import goose_wire.direct_json;
+import goose_wire.error;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import .models;
+import .codecs;
+
+// Speculation carries only validated fields and a span into the caller owner.
+// The winner's owned text is built once, directly in State.values.
+struct Candidate { first: bool, number: u8, required: bool, borrowed: goose_wire_borrowed::BorrowedText }
+fn owned_bytes(bytes: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.append(bytes);
+    return result;
+}
+fn choice_storage_size(value: Candidate, text_length: u64) -> u64 {
+    if value.first {
+        let empty: transaction_fixture::Choice.. = transaction_fixture::Choice.First { 0, goose_wire_model::Text { [] }, false };
+        return storage_size(empty) + text_length;
+    }
+    let empty: transaction_fixture::Choice.. = transaction_fixture::Choice.Second { 0, goose_wire_model::Text { [] } };
+    return storage_size(empty) + text_length;
+}
+fn owned_choice(value: Candidate, text: const u8[:]) -> transaction_fixture::Choice.. {
+    if value.first {
+        return transaction_fixture::Choice.First {
+            value.number, goose_wire_model::Text { bytes: owned_bytes(text) }, value.required
+        };
+    }
+    return transaction_fixture::Choice.Second {
+        value.number, goose_wire_model::Text { bytes: owned_bytes(text) }
+    };
+}
+struct Audit {
+    workspace: u64 = 0, begin_work: u64 = 0, before_hook_work: u64 = 0,
+    hook_workspace: u64 = 0, hook_work: u64 = 0,
+    before_rollback_work: u64 = 0, after_rollback_work: u64 = 0, winner_work: u64 = 0
+}
+root struct State {
+    owner: goose_wire_borrowed::RetainedTextOwner&,
+    values: transaction_fixture::Choice..[>..] = [],
+    borrowed: goose_wire_borrowed::BorrowedText[>..] = [],
+    audit: Audit[16] = [Audit {}; 16],
+    current_audit: u32 = 0,
+    begins: u64 = 0, rollbacks: u64 = 0, commits: u64 = 0, hook_attempts: u64 = 0
+}
+struct Transaction {
+    counter: u64 = 0,
+    result: u64 = 0,
+    tokens: u64 = 0,
+    observed_workspace: u64 = 0, observed_work: u64 = 0, audit_index: u32 = 0,
+    saved: goose_wire_workspace::Mark = goose_wire_workspace::Mark { 0,0,0,0,0,0,0,0 },
+    retention: goose_wire_borrowed::RetentionMark = goose_wire_borrowed::RetentionMark {},
+    active: bool = false
+}
+fn begin(tx: Transaction&, context: goose_wire_borrowed::Context, state: State&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    if tx.active { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "transaction already active"); }
+    if state.begins >= 16 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "transaction fixture audit capacity exceeded"); }
+    tx.saved = goose_wire_workspace::mark(ws); tx.result = ws.accounting.result_bytes; tx.tokens = ws.accounting.retained_tokens;
+    let retention, valid = goose_wire_borrowed::checkpoint(context, ws);
+    if !valid { return false; }
+    tx.retention = retention; tx.counter = transaction_fixture::application_counter;
+    tx.observed_workspace = transaction_fixture::observed_workspace; tx.observed_work = transaction_fixture::observed_work;
+    tx.audit_index = state.begins as u32; state.current_audit = tx.audit_index;
+    state.audit[tx.audit_index].workspace = ws.identity; state.audit[tx.audit_index].begin_work = ws.accounting.work;
+    tx.active = true; state.begins++;
+    return true;
+}
+fn rollback(tx: Transaction&, context: goose_wire_borrowed::Context, state: State&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    if !tx.active { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "transaction is not active"); }
+    transaction_fixture::application_counter = tx.counter;
+    transaction_fixture::observed_workspace = tx.observed_workspace; transaction_fixture::observed_work = tx.observed_work;
+    if !goose_wire_borrowed::rollback(context, tx.retention, ws) || !goose_wire_workspace::restore(ws, tx.saved) { return false; }
+    if ws.accounting.result_bytes > tx.result && !goose_wire_workspace::release_result(ws, ws.accounting.result_bytes - tx.result, 0) { return false; }
+    if ws.accounting.retained_tokens > tx.tokens && !goose_wire_workspace::release_tokens(ws, ws.accounting.retained_tokens - tx.tokens, 0) { return false; }
+    state.audit[tx.audit_index].after_rollback_work = ws.accounting.work;
+    tx.active = false; state.rollbacks++; return true;
+}
+fn commit(tx: Transaction&, context: goose_wire_borrowed::Context, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    if !tx.active { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "transaction is not active"); }
+    if !goose_wire_workspace::restore(ws, tx.saved) || !goose_wire_borrowed::commit(context, tx.retention, ws) { return false; }
+    tx.active = false; return true;
+}
+fn field(parent: goose_wire_decode::Cursor, index: u32, ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_decode::Cursor, bool {
+    return goose_wire_decode::make(goose_wire_tape::ValueRef { parent.value.owner, parent.value.epoch, index }, ws, parent.borrowing);
+}
+fn candidate(root: goose_wire_decode::Cursor, first: bool, state: State&, ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_model::Option<Candidate>.. {
+    let cursor, made = goose_wire_decode::make(root.value, ws, root.borrowing);
+    if !made || !goose_wire_decode::open(cursor, ws, true) { return goose_wire_model::Option<Candidate>.None; }
+    var slots: u32[3] = [0xFFFFFFFF; 3];
+    loop {
+        let key, have = goose_wire_decode::next_key(cursor, ws);
+        if !have { break; }
+        let name, accepted = goose_wire_decode::text(key, ws);
+        if !accepted || !goose_wire_decode::finish_child(cursor, key, ws) { return goose_wire_model::Option<Candidate>.None; }
+        if !goose_wire_workspace::key_work(ws, name.len as u64 + 1, 0) { return goose_wire_model::Option<Candidate>.None; }
+        let index: u32 = if name == "value" { 0 } else if name == "text" { 1 } else if name == "required" { 2 } else { 0xFFFFFFFF };
+        let value, present = goose_wire_decode::next_value(cursor, ws);
+        if !present { return goose_wire_model::Option<Candidate>.None; }
+        if index != 0xFFFFFFFF {
+            if slots[index] != 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, name); return goose_wire_model::Option<Candidate>.None; }
+            slots[index] = value.value.index;
+        }
+        if !goose_wire_decode::consume(value, ws) || !goose_wire_decode::finish_child(cursor, value, ws) { return goose_wire_model::Option<Candidate>.None; }
+    }
+    if !goose_wire_decode::close(cursor, ws) { return goose_wire_model::Option<Candidate>.None; }
+    if slots[0] == 0xFFFFFFFF || slots[1] == 0xFFFFFFFF || (first && slots[2] == 0xFFFFFFFF) {
+        goose_wire_workspace::fail(ws, goose_wire_error::Category.MissingField, 0, "custom enum candidate requires its declared fields");
+        return goose_wire_model::Option<Candidate>.None;
+    }
+    let value_cursor, value_valid = field(root, slots[0], ws);
+    if !value_valid || !goose_wire_workspace::test_failure(ws, goose_wire_model::TestFailurePoint.Conversion, 0) { return goose_wire_model::Option<Candidate>.None; }
+    state.hook_attempts++;
+    state.audit[state.current_audit].before_hook_work = ws.accounting.work;
+    let number = transaction_fixture::transactional_value(value_cursor, ws);
+    state.audit[state.current_audit].hook_workspace = transaction_fixture::observed_workspace;
+    state.audit[state.current_audit].hook_work = transaction_fixture::observed_work;
+    match number {
+        None => { return goose_wire_model::Option<Candidate>.None; },
+        Some payload => {
+            if !goose_wire_decode::value_complete(value_cursor, ws) { return goose_wire_model::Option<Candidate>.None; }
+            let text_cursor, text_valid = field(root, slots[1], ws);
+            if !text_valid { return goose_wire_model::Option<Candidate>.None; }
+            let bytes, text_accepted = goose_wire_decode::text(text_cursor, ws);
+            if !text_accepted { return goose_wire_model::Option<Candidate>.None; }
+            let retained, retained_valid = goose_wire_borrowed::retain_content(bytes, state.owner, ws);
+            if !retained_valid || !goose_wire_workspace::reserve_result(ws, bytes.len as u64 + 4, 0) { return goose_wire_model::Option<Candidate>.None; }
+            let borrowed = goose_wire_borrowed::BorrowedText { span: retained };
+            if first {
+                let required_cursor, required_valid = field(root, slots[2], ws);
+                if !required_valid { return goose_wire_model::Option<Candidate>.None; }
+                let required, required_accepted = goose_wire_decode::boolean(required_cursor, ws);
+                if !required_accepted { return goose_wire_model::Option<Candidate>.None; }
+                return goose_wire_model::Option<Candidate>.Some { Candidate { true, payload.value, required, borrowed } };
+            }
+            return goose_wire_model::Option<Candidate>.Some { Candidate { false, payload.value, false, borrowed } };
+        }
+    }
+}
+// Public custom enum codec: Seed owns transaction boundaries. Autoderive does
+// not speculate this effectful field hook and does not pretend it is replayable.
+fn custom_enum(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::DecodeWorkspace&, state: State&) -> bool {
+    let root, bound = goose_wire_borrowed::bind_retained(cursor, state.owner, ws);
+    if !bound { return false; }
+    let publication, publication_valid = goose_wire_borrowed::publication_checkpoint(root.borrowing, ws);
+    if !publication_valid { return false; }
+    let original_counter = transaction_fixture::application_counter;
+    let original_observed_workspace = transaction_fixture::observed_workspace;
+    let original_observed_work = transaction_fixture::observed_work;
+    let original_result = ws.accounting.result_bytes;
+    fn failed() -> bool {
+        transaction_fixture::application_counter = original_counter;
+        transaction_fixture::observed_workspace = original_observed_workspace;
+        transaction_fixture::observed_work = original_observed_work;
+        if !goose_wire_borrowed::rollback(root.borrowing, publication, ws) { return false; }
+        if ws.accounting.result_bytes > original_result && !goose_wire_workspace::release_result(ws, ws.accounting.result_bytes - original_result, 0) { return false; }
+        return false;
+    }
+    var errors = goose_wire_error::CandidateErrors {};
+    for index in 2 {
+        if !goose_wire_workspace::begin_candidate(ws, 0) { return failed(); }
+        var tx = Transaction {};
+        if !begin(tx, root.borrowing, state, ws) { return failed(); }
+        let result = candidate(root, index == 0, state, ws);
+        match result {
+            Some &payload => {
+                let retained, valid = goose_wire_borrowed::retained_delta(root.borrowing, tx.retention, ws);
+                if !valid { if !rollback(tx, root.borrowing, state, ws) { return false; } return failed(); }
+                let text, text_valid = goose_wire_borrowed::view(payload.value.borrowed.span, ws);
+                if !text_valid { if !rollback(tx, root.borrowing, state, ws) { return false; } return failed(); }
+                let transfer = choice_storage_size(payload.value, text.bytes.len as u64) + storage_size(payload.value.borrowed);
+                let desired = tx.result + retained + transfer;
+                if !goose_wire_workspace::work(ws, transfer, 0) || !goose_wire_workspace::reserve_result(ws, transfer, 0) {
+                    if !rollback(tx, root.borrowing, state, ws) { return false; }
+                    return failed();
+                }
+                if !goose_wire_decode::consume(cursor, ws) { if !rollback(tx, root.borrowing, state, ws) { return false; } return failed(); }
+                if !commit(tx, root.borrowing, ws) { return failed(); }
+                if !goose_wire_borrowed::publish(root.borrowing, publication, ws) { return failed(); }
+                state.commits++;
+                state.audit[tx.audit_index].winner_work = ws.accounting.work;
+                state.values.push(owned_choice(payload.value, text.bytes)); state.borrowed.push(payload.value.borrowed);
+                return goose_wire_workspace::release_result(ws, ws.accounting.result_bytes - desired, 0);
+            },
+            None => {
+                state.audit[tx.audit_index].before_rollback_work = ws.accounting.work;
+                if !rollback(tx, root.borrowing, state, ws) { return false; }
+                if !goose_wire_error::candidate_mismatch(ws.error.category) { return failed(); }
+                if !goose_wire_workspace::retain_candidate(errors, ws, index as u32, if ws.error.has_token { ws.error.token } else { cursor.value.index }) { return failed(); }
+                goose_wire_error::clear(ws.error); ws.state = goose_wire_model::State.Active;
+            }
+        }
+    }
+    ws.error = goose_wire_error::no_matching(errors, ws.format, 0); ws.state = goose_wire_model::State.Failed;
+    return failed();
+}
+fn main() {
+    let arguments = ::args();
+    assert(arguments.len == 2);
+    transaction_fixture::blocked_path.append(arguments[1]);
+    var owner = goose_wire_borrowed::RetainedTextOwner {};
+    var state = State { owner: owner };
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {}; var decode_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_api::decode_with_seed("{\"value\":[1,2,4],\"text\":\"winner\",\"required\":\"mismatch\"}", goose_wire_model::Format.JSON,
+        state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+    assert(state.begins == 2 && state.rollbacks == 1 && state.commits == 1 && state.hook_attempts == 2);
+    assert(transaction_fixture::application_counter == 1 && decode_ws.accounting.candidates == 2);
+    assert(state.audit[0].workspace == decode_ws.identity && state.audit[1].workspace == decode_ws.identity);
+    assert(state.audit[0].hook_workspace == decode_ws.identity && state.audit[1].hook_workspace == decode_ws.identity);
+    assert(state.audit[0].before_hook_work >= state.audit[0].begin_work && state.audit[0].hook_work == state.audit[0].before_hook_work);
+    assert(state.audit[0].before_rollback_work > state.audit[0].hook_work);
+    assert(state.audit[0].after_rollback_work >= state.audit[0].before_rollback_work);
+    assert(state.audit[1].begin_work >= state.audit[0].after_rollback_work && state.audit[1].hook_work >= state.audit[1].begin_work);
+    assert(state.audit[1].winner_work >= state.audit[1].hook_work && decode_ws.accounting.work >= state.audit[1].winner_work);
+    assert(owner.used == 6 && owner.bytes.len == 6 && owner.current_ticket == 0);
+    assert(state.values.len == 1 && state.borrowed.len == 1);
+    let held = state.borrowed[0];
+    var encoder = goose_wire_direct_json::Encoder {}; var encoder_ws = goose_wire_workspace::DecodeWorkspace {};
+    for &choice in state.values {
+        match choice { Second payload => assert(payload.value == 7 && payload.text.bytes == "winner"), _ => abort("transaction chose first mismatch") }
+        assert(goose_wire_generated::encode(choice, encoder, encoder_ws, goose_wire_model::Limits {}));
+    }
+    assert(encoder.output == "{\"Second\":{\"value\":7,\"text\":\"winner\"}}");
+    assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+    assert(goose_wire_api::decode_with_seed("{\"value\":[8],\"text\":\"later\",\"required\":true}", goose_wire_model::Format.JSON,
+        state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+    assert(state.begins == 3 && state.rollbacks == 1 && state.commits == 2 && transaction_fixture::application_counter == 2);
+    let previous, previous_valid = goose_wire_borrowed::text(held, decode_ws); assert(previous_valid && previous == "winner");
+    assert(owner.used == 11 && owner.current_ticket == 0);
+    assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+    transaction_fixture::failure_mode = transaction_fixture::FailureMode.APIState;
+    let attempts = state.hook_attempts;
+    assert(!goose_wire_api::decode_with_seed("{\"value\":[9],\"text\":\"fatal\",\"required\":\"mismatch\"}", goose_wire_model::Format.JSON,
+        state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+    assert(decode_ws.error.category == goose_wire_error::Category.APIState && decode_ws.accounting.candidates == 1);
+    assert(state.hook_attempts == attempts + 1 && state.values.len == 2 && state.borrowed.len == 2);
+    assert(state.begins == 4 && state.rollbacks == 2 && state.commits == 2 && transaction_fixture::application_counter == 2);
+    assert(owner.used == 11 && owner.current_ticket == 0 && decode_ws.accounting.result_bytes == 0);
+    transaction_fixture::failure_mode = transaction_fixture::FailureMode.None;
+    for mode in [transaction_fixture::FailureMode.Cancelled, transaction_fixture::FailureMode.IO, transaction_fixture::FailureMode.InternalInvariant] {
+        assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+        transaction_fixture::failure_mode = mode;
+        let attempts_before = state.hook_attempts;
+        let begins_before = state.begins;
+        let rollbacks_before = state.rollbacks;
+        assert(!goose_wire_api::decode_with_seed("{\"value\":[9],\"text\":\"fatal\",\"required\":\"mismatch\"}", goose_wire_model::Format.JSON,
+            state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+        let expected = match mode {
+            Cancelled => goose_wire_error::Category.Cancelled,
+            IO => goose_wire_error::Category.IO,
+            InternalInvariant => goose_wire_error::Category.InternalInvariant,
+            _ => abort("unexpected fatal callback mode")
+        };
+        assert(decode_ws.error.category == expected && decode_ws.accounting.candidates == 1);
+        assert(state.hook_attempts == attempts_before + 1 && state.begins == begins_before + 1);
+        assert(state.rollbacks == rollbacks_before + 1 && state.commits == 2 && transaction_fixture::application_counter == 2);
+        assert(state.values.len == 2 && state.borrowed.len == 2 && owner.used == 11 && owner.current_ticket == 0);
+        assert(decode_ws.accounting.result_bytes == 0 && decode_ws.accounting.scratch_bytes == 0 && decode_ws.accounting.retained_tokens == 0);
+    }
+    transaction_fixture::failure_mode = transaction_fixture::FailureMode.None;
+    assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+    decode_ws.limits.candidates = 1;
+    assert(!goose_wire_api::decode_with_seed("{\"value\":[1,2,4],\"text\":\"rollback\",\"required\":\"mismatch\"}", goose_wire_model::Format.JSON,
+        state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+    assert(decode_ws.error.category == goose_wire_error::Category.LimitExceeded && decode_ws.accounting.candidates == 1);
+    assert(state.values.len == 2 && owner.used == 11 && owner.current_ticket == 0 && transaction_fixture::application_counter == 2);
+    assert(decode_ws.accounting.result_bytes == 0 && decode_ws.accounting.work > 0);
+    assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+    decode_ws.limits.candidates = 256; decode_ws.limits.work = state.audit[0].before_rollback_work;
+    let before_work_cap = state.hook_attempts;
+    assert(!goose_wire_api::decode_with_seed("{\"value\":[1,2,4],\"text\":\"winner\",\"required\":\"mismatch\"}", goose_wire_model::Format.JSON,
+        state, graph, 0, parse_ws, decode_ws, goose_wire_api::Options {}, custom_enum));
+    assert(decode_ws.error.category == goose_wire_error::Category.LimitExceeded && decode_ws.accounting.work <= decode_ws.limits.work);
+    assert(state.hook_attempts == before_work_cap + 1 && state.values.len == 2 && transaction_fixture::application_counter == 2);
+    assert(owner.used == 11 && owner.current_ticket == 0 && decode_ws.accounting.result_bytes == 0);
+    assert(goose_wire_workspace::reset(parse_ws) && goose_wire_workspace::reset(decode_ws));
+    assert(parse_ws.accounting.scratch_bytes == 0 && decode_ws.accounting.scratch_bytes == 0);
+    let published, published_valid = goose_wire_borrowed::text(held, decode_ws); assert(published_valid && published == "winner");
+    var hook_owner = goose_wire_borrowed::RetainedTextOwner {};
+    var hook_document = goose_wire_tape::DocumentOwner {};
+    var hook_parse_ws = goose_wire_workspace::DecodeWorkspace {}; var hook_decode_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document("{\"text\":\"a\\nb\"}", hook_document, hook_parse_ws));
+    let hooked = decode_borrowed_hook(goose_wire_tape::root(hook_document), hook_owner, hook_decode_ws);
+    match hooked {
+        Value payload => assert(payload.value.text == "a\nb" && payload.value.text[0] .== hook_owner.bytes[0]),
+        Error payload => abort(payload.error.detail)
+    }
+    print("custom enum transaction begin/rollback/commit, checked borrowed publication, fatal abort and explicit seed route");
+}

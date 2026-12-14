@@ -1,0 +1,12 @@
+{
+  "formats": ["json"],
+  "types": {
+    "flat_claim_fixture::Event..": {"tag":"kind", "variants":{"Item":{"rename":"item"}, "Ready":{"rename":"ready"}}},
+    "flat_claim_fixture::Detail": {"fields":{"known":{"alias":["legacyKnown"]}}},
+    "flat_claim_fixture::Shared": {"fields":{"id":{"alias":["legacyId"]}, "event":{"flatten":true}, "left":{"flatten":true}, "right":{"flatten":true}, "detail":{"flatten":true}}},
+    "flat_claim_fixture::Captured": {"fields":{"extras":{"capture":true}, "event":{"flatten":true}, "detail":{"flatten":true}}},
+    "flat_claim_fixture::Borrowed": {"fields":{"extras":{"capture":true}, "detail":{"flatten":true}}},
+    "flat_claim_fixture::Inner": {"fields":{"detail":{"flatten":true}}},
+    "flat_claim_fixture::Nested": {"fields":{"detail":{"flatten":true}}}
+  }
+}

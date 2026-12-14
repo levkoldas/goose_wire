@@ -1,0 +1,154 @@
+{
+  "status": "unverified",
+  "dependency_resolution_commands": [
+    [
+      "go",
+      "version"
+    ],
+    [
+      "go",
+      "list",
+      "-m",
+      "-json",
+      "github.com/fxamacker/cbor/v2@latest"
+    ],
+    [
+      "go",
+      "mod",
+      "download",
+      "-json",
+      "github.com/fxamacker/cbor/v2@v2.10.0"
+    ],
+    [
+      "go",
+      "mod",
+      "download",
+      "-json",
+      "github.com/x448/float16@v0.8.4"
+    ]
+  ],
+  "observed_toolchain": "go1.27.4-X:nodwarf5 linux/amd64",
+  "dependencies": [
+    {
+      "module": "github.com/fxamacker/cbor/v2",
+      "version": "v2.10.0",
+      "revision": "cc2e8fb2d4d0a1253033bf25927188bc49a95bd0",
+      "source": "https://github.com/fxamacker/cbor/tree/cc2e8fb2d4d0a1253033bf25927188bc49a95bd0",
+      "module_sum": "h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=",
+      "go_mod_sum": "h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=",
+      "license_file": "interop/fxamacker/LICENSE.fxamacker"
+    },
+    {
+      "module": "github.com/x448/float16",
+      "version": "v0.8.4",
+      "source": "https://github.com/x448/float16/tree/v0.8.4",
+      "module_sum": "h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=",
+      "go_mod_sum": "h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=",
+      "license_file": "interop/fxamacker/LICENSE.float16"
+    }
+  ],
+  "encoder": {
+    "constructor": "cbor.CoreDetEncOptions().EncMode()",
+    "resolved_options": {
+      "Sort": "SortCoreDeterministic",
+      "ShortestFloat": "ShortestFloat16",
+      "NaNConvert": "NaNConvert7e00",
+      "InfConvert": "InfConvertFloat16",
+      "IndefLength": "IndefLengthForbidden"
+    },
+    "primary_source": "https://github.com/fxamacker/cbor/blob/cc2e8fb2d4d0a1253033bf25927188bc49a95bd0/encode.go#L696-L703"
+  },
+  "decoder": {
+    "constructor": "cbor.DecOptions{DupMapKey:cbor.DupMapKeyEnforcedAPF,MaxNestedLevels:128,MaxArrayElements:1000000,MaxMapPairs:100000,MapKeyByteString:cbor.MapKeyByteStringAllowed}.DecMode()",
+    "remaining_options": "Pinned-version defaults; strict UTF-8, tags and indefinite input allowed; known tags 0..3 have library-defined interpretations."
+  },
+  "classification_policy": "Wellformed, generic Go typed decode, and core-deterministic re-encode are separate observations. Go map keys use destination-type ==, not Goose structural equality. NaNs are not Go-equal; maps used as keys are not Go-comparable. Known tag validation/interpretation may differ from generic tag preservation. Native duplicate/normalization rejections remain normative regardless of oracle outcome. No majority votes; no disagreement changes an expected result.",
+  "shared_cases": [
+    {
+      "id": "text-map",
+      "expected_hex": "a2616101616202",
+      "sha256": "a0d3af9e86e5517f729bad0657e2c6f3b7d03899894c8d6b33759074c893b5e3",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    },
+    {
+      "id": "core-order",
+      "expected_hex": "a21818012000",
+      "sha256": "35787f6353a4d2f10bfc3fa40127f283c47e970ef0bf2821b42442ddbf76e349",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    },
+    {
+      "id": "compound-key",
+      "expected_hex": "a28201020182020100",
+      "sha256": "79cba8f5dd20dba7d97cd93671ae1bcd6638925d35b3a1bf02475848be1efa02",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    },
+    {
+      "id": "float-special",
+      "expected_hex": "85f98000f90000f93e00f97c00f97e00",
+      "sha256": "810edc3c0dff3029bec3cbb212962b050ca1f89781a9de5b4102e9428ffef062",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    },
+    {
+      "id": "tag-preserve",
+      "expected_hex": "d82a07",
+      "sha256": "3ae1c6f229f0326b043e8f0a49f140f6708df92a0ecebf616e9d2bedd2a4ce40",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    },
+    {
+      "id": "bytes",
+      "expected_hex": "44007f80ff",
+      "sha256": "b472ed528492a64ef9ed302f11759de15fc70a4d6ef3b3033295f0358d0e5b13",
+      "profile": "cbor.core-deterministic.generic-tags",
+      "type_declaration_source": "interop/fxamacker/main.go:fixtures",
+      "golden_generation": "Specification transcription from RFC8949; go oracle emit DIRECTORY independently generates comparison bytes",
+      "reference_command": [
+        "fxamacker-oracle",
+        "emit",
+        "DIRECTORY"
+      ],
+      "native_path": "tests/exact_corpus cbor deterministic wire INPUT OUTPUT"
+    }
+  ],
+  "scope": "Bidirectional semantic checks and exact deterministic bytes for the shared concrete dynamic wire model. Arbitrary generated typed Goose bindings are tested separately by derive/interop158, not established by this oracle.",
+  "algorithm": "Independent fxamacker parser/encoder and typed Go declarations; core deterministic bytewise-key ordering. Native normalization uses its own retained tape. Classification deliberately exposes differing key relations."
+}

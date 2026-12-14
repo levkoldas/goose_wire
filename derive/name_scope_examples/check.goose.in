@@ -1,0 +1,109 @@
+import std;
+import goose_wire.model;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.decode;
+import goose_wire.capture;
+import goose_wire.json_format;
+import .models;
+import .codecs;
+
+fn shared_scope(input: const u8[:], expected: const u8[:]) {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_workspace::configure_name_profile(parse_ws, goose_wire_model::DynamicNameProfile.BoundedSort));
+    assert(goose_wire_json::parse_document(input, document, parse_ws));
+    let decoded = 5 + expected.len as u64;
+    assert(document.decoded_text_bytes == decoded && parse_ws.accounting.result_components.decoded_text == decoded);
+    assert(document.bytes.len as u64 == decoded + 2);
+    let known_key: u32 = 1;
+    let known_value = document.tokens[known_key].next;
+    let unknown_key = document.tokens[known_value].next;
+    let unknown = document.tokens[unknown_key];
+    assert(unknown.kind == goose_wire_model::TEXT && unknown.b == expected.len as u64);
+    assert(unknown.a == 6 && document.tokens[unknown.next].next == document.tokens[0].next);
+    var matcher_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_workspace::configure_name_profile(matcher_ws, goose_wire_model::DynamicNameProfile.BoundedSort));
+    assert(goose_wire_workspace::begin(matcher_ws, goose_wire_model::Format.JSON, matcher_ws.limits, 0));
+    let cursor, made = goose_wire_decode::make(goose_wire_tape::root(document), matcher_ws);
+    assert(made && goose_wire_capture::validate(cursor, matcher_ws));
+    let before_text = matcher_ws.accounting.result_components.decoded_text;
+    let before_bytes = document.bytes.len;
+    {
+        let known = goose_wire_generated::name_at(document, known_key);
+        assert(known == "known" && known[0] .== document.bytes[0]);
+        assert(match_known(known, matcher_ws) == 0);
+    }
+    {
+        let lookup_name = goose_wire_generated::name_at(document, unknown_key);
+        let capture_name = goose_wire_capture::validated_name(cursor, unknown_key);
+        assert(lookup_name == expected && capture_name == expected);
+        assert(lookup_name[0] .== document.bytes[unknown.a as i64]);
+        assert(capture_name[0] .== lookup_name[0]);
+        assert(match_known(lookup_name, matcher_ws) == 0xFFFFFFFF);
+    }
+    assert(document.bytes.len == before_bytes && matcher_ws.accounting.result_components.decoded_text == before_text);
+    assert(matcher_ws.accounting.scratch_components.decoded_text == 0 && matcher_ws.accounting.result_components.decoded_text == 0);
+    var strict_ws = goose_wire_workspace::DecodeWorkspace {};
+    let rejected = decode_Strict(goose_wire_tape::root(document), strict_ws);
+    match rejected {
+        Error failure => assert(failure.error.category == goose_wire_error::Category.UnknownField && failure.error.detail == expected),
+        Value => abort("strict unknown name was published")
+    }
+    assert(strict_ws.accounting.result_bytes == 0 && strict_ws.accounting.result_components.decoded_text == 0);
+    assert(document.bytes.len == before_bytes && document.decoded_text_bytes == decoded);
+    var capture_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_workspace::configure_test_failure(capture_ws, goose_wire_model::TestFailureMode.Observe));
+    let captured = decode_Captured(goose_wire_tape::root(document), capture_ws);
+    match captured {
+        Error failure => abort(failure.error.detail),
+        Value result => {
+            assert(result.value.known == 7 && result.value.extras.entries.len == 1);
+            for &entry in result.value.extras.entries {
+                assert(entry.key.bytes == expected);
+                // An owned result intentionally detaches once from this scope.
+                assert(entry.key.bytes[0] .!= document.bytes[unknown.a as i64]);
+            }
+        }
+    }
+    assert(capture_ws.accounting.result_components.decoded_text == expected.len as u64);
+    assert(document.bytes.len == before_bytes && document.decoded_text_bytes == decoded);
+    let admissions = capture_ws.test_failure_plan.admissions;
+    var saw_capture_diagnostic = false;
+    var owned_error = goose_wire_error::Error {};
+    for ordinal in 1..(admissions + 1) {
+        var failed_ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_workspace::configure_test_failure(failed_ws, goose_wire_model::TestFailureMode.FailAt, ordinal));
+        let failed = decode_Captured(goose_wire_tape::root(document), failed_ws);
+        match failed {
+            Value => abort("capture admission failure published a value"),
+            Error failure => {
+                assert(failure.error.category == goose_wire_error::Category.LimitExceeded && failed_ws.test_failure_plan.fired);
+                if failed_ws.test_failure_plan.last_point == goose_wire_model::TestFailurePoint.RetainTokens &&
+                   failure.error.path.len != 0 && failure.error.path[failure.error.path.len - 1].kind == goose_wire_error::SegmentKind.Key {
+                    let last = failure.error.path.len - 1;
+                    assert(failure.error.path[last].kind == goose_wire_error::SegmentKind.Key && failure.error.path[last].id == 1);
+                    assert(failure.error.path[last].excerpt == expected[..min(expected.len, 64)]);
+                    assert(failure.error.path[last].excerpt[0] .!= document.bytes[unknown.a as i64]);
+                    owned_error = copy(failure.error);
+                    saw_capture_diagnostic = true;
+                }
+            }
+        }
+        assert(failed_ws.accounting.result_bytes == 0 && failed_ws.accounting.scratch_bytes == 0);
+        assert(failed_ws.accounting.result_components.decoded_text == 0 && failed_ws.accounting.scratch_components.decoded_text == 0);
+        assert(document.bytes.len == before_bytes && document.decoded_text_bytes == decoded);
+    }
+    assert(saw_capture_diagnostic);
+    assert(goose_wire_tape::reset(document, parse_ws));
+    assert(owned_error.path[owned_error.path.len - 1].excerpt == expected[..min(expected.len, 64)]);
+}
+fn main() {
+    shared_scope("{\"kn\\u006fwn\":7,\"mi\\u0073s\":2}", "miss");
+    shared_scope("{\"known\":7,\"m\\uD834\\uDD1E\":2}", "m𝄞");
+    let long: u8[100] = ['m'; 100];
+    var wire: u8[>..] = []; wire.append("{\"known\":7,\""); wire.append(long); wire.append("\":2}");
+    shared_scope(wire, long);
+    print("shared decoded name span identity, exact accounting, owned diagnostics and capture passed");
+}

@@ -1,0 +1,17 @@
+{
+  "formats": ["model", "json"],
+  "types": {
+    "goose_wire_plod_fixture::Payload": {
+      "derive": ["serialize", "deserialize"],
+      "deny_unknown_fields": true,
+      "fields": {
+        "accepted": {
+          "rename": {"serialize": "emitted", "deserialize": "accepted"},
+          "alias": ["legacy"],
+          "as": {"kind": "checked_numeric", "type": "i8"}
+        },
+        "secret": {"skip_serializing": true}
+      }
+    }
+  }
+}

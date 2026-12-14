@@ -1,0 +1,8 @@
+{
+  "formats": ["json"],
+  "effects": {"transaction_fixture::transactional_value": "transactional"},
+  "types": {
+    "transaction_fixture::Choice..": {"derive": ["serialize"]},
+    "transaction_fixture::BorrowedHook": {"derive": ["deserialize"], "fields": {"text": {"borrow": true, "deserialize_with": "transaction_fixture::read_borrowed"}}}
+  }
+}

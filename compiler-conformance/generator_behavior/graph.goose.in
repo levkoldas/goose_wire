@@ -1,0 +1,47 @@
+import std;
+import goose_wire.json_format;
+import goose_wire.tape;
+import goose_wire.workspace;
+import derive.graph;
+import derive.input;
+
+fn nominal(graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, origin: const u8[:]) -> u32 {
+    for node, index in graph.nodes {
+        if goose_wire_derive_input::string(meta, node.record, "origin") == origin &&
+           !goose_wire_derive_input::truth(meta, node.record, "const") { return index as u32; }
+    }
+    abort("missing compiler-exported nominal identity");
+}
+fn main() {
+    let arguments = ::args();
+    assert(arguments.len == 2);
+    var bytes: u8[>..] = [];
+    assert(::read_file(arguments[1], bytes));
+    var meta = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(bytes, meta, ws));
+    var graph = goose_wire_derive_graph::Graph {};
+    assert(goose_wire_derive_graph::load(graph, meta));
+    assert(goose_wire_derive_graph::analyze(graph, meta));
+    let alpha = nominal(graph, meta, "generator_behavior::Alpha");
+    let beta = nominal(graph, meta, "generator_behavior::Beta");
+    let clean = nominal(graph, meta, "generator_behavior::Clean");
+    let leaf = nominal(graph, meta, "generator_behavior::Leaf");
+    let owner = nominal(graph, meta, "generator_behavior::Owner");
+    assert(graph.nodes[alpha].ownership == 7 && graph.nodes[beta].ownership == 7);
+    assert(graph.nodes[alpha].cyclic && graph.nodes[beta].cyclic);
+    assert(graph.nodes[alpha].component == graph.nodes[beta].component);
+    assert(graph.nodes[clean].ownership == 3 && graph.nodes[clean].cyclic);
+    assert(graph.nodes[clean].component != graph.nodes[alpha].component);
+    assert(graph.nodes[leaf].ownership == 1 && !graph.nodes[leaf].cyclic);
+    assert(graph.nodes[owner].ownership == 9 && !graph.nodes[owner].cyclic);
+    var output: u8[>..] = [];
+    output.append("[");
+    for node, index in graph.nodes {
+        if index != 0 { output.push(','); }
+        format(output, "{\"id\":", index, ",\"ownership_bits\":", node.ownership,
+            ",\"component\":", node.component, ",\"recursive\":", node.cyclic, "}");
+    }
+    output.append("]\n");
+    ::write_stdout(output);
+}

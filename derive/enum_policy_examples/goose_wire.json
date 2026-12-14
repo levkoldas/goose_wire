@@ -1,0 +1,35 @@
+{
+  "formats": ["json"],
+  "adapters": {
+    "enum_policy_fixture::byte": {
+      "serialize":"enum_policy_fixture::write_byte","deserialize":"enum_policy_fixture::read_byte",
+      "wire_type":"u8","fidelity":"exact"
+    },
+    "enum_policy_fixture::pair": {
+      "serialize":"enum_policy_fixture::pack","deserialize":"enum_policy_fixture::unpack",
+      "wire_type":"u16","fidelity":"exact"
+    }
+  },
+  "types": {
+    "enum_policy_fixture::FieldId": {"field_identifier":true,"variants":{"Name":{"rename":"name","alias":["old"]},"Unknown":{"other":true}}},
+    "enum_policy_fixture::VariantId": {"variant_identifier":true},
+    "enum_policy_fixture::Internal": {"tag":"kind","variants":{"Ready":{"deny_unknown_fields":true},"Unknown":{"other":true}}},
+    "enum_policy_fixture::Adjacent": {"tag":"kind","content":"payload","deny_unknown_fields":true,"variants":{"Unknown":{"other":true}}},
+    "enum_policy_fixture::Strict": {"tag":"kind","deny_unknown_fields":true,"variants":{"Unknown":{"other":true}}},
+    "enum_policy_fixture::Inline..": {"tag":"kind","content":"payload","variants":{"Byte":{"with":"enum_policy_fixture::byte"}}},
+    "enum_policy_fixture::Packed": {"variants":{
+      "Pair":{"with":"enum_policy_fixture::pair"},
+      "Wrong":{"deserialize_with":"enum_policy_fixture::unpack"},
+      "Unread":{"deserialize_with":"enum_policy_fixture::unread"},
+      "Signal":{"serialize_with":"enum_policy_fixture::pack"}
+    }},
+    "enum_policy_fixture::Views": {"fields":{
+      "bytes":{"wire":"bytes"},
+      "number":{"as":{"kind":"text_or_binary","text":{"kind":"text_integer","radix":10,"plus":false,"leading_zeros":"canonical","uppercase":false},"binary":{"kind":"identity"}}},
+      "packed":{"with":"enum_policy_fixture::pair"}
+    }},
+    "enum_policy_fixture::Mixed": {"variants":{"Data":{"untagged":true}}},
+    "enum_policy_fixture::Retry..": {"untagged":true},
+    "enum_policy_fixture::Directions": {"variants":{"Hidden":{"skip":true},"DecodeOnly":{"skip_serializing":true},"EncodeOnly":{"skip_deserializing":true}}}
+  }
+}

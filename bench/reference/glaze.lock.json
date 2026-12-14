@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "backend": "Glaze",
+  "dependency": {
+    "repository": "https://github.com/stephenberry/glaze.git",
+    "release": "v9.1.0",
+    "commit": "43b175e7446862b84ed07b2e5f5138433777680e",
+    "commit_timestamp": "2026-10-28T11:06:46-05:00",
+    "git_tree": "5e42e8cf3c4515ceb84d4831a48bd87da5abbb89",
+    "checkout": "bench/reference/vendor/glaze",
+    "checkout_layout": "Only unmodified include/ and LICENSE from the pinned upstream release. The source archive records below identify the original checkout and the retained subset.",
+    "source_tar_sha256": "a8f167ce9c54468abed2690a5806a0fcbd5fd96685329933358f8672bcb988b8",
+    "source_tar_command": "git -C bench/reference/vendor/glaze archive --format=tar HEAD",
+    "headers_and_license_tar_sha256": "ec441b3c6f4000cb9d0527ec80c44b8977b1b54c2819b540700edfd6b02f5127",
+    "headers_and_license_tar_command": "git -C bench/reference/vendor/glaze archive --format=tar HEAD include LICENSE",
+    "license": "MIT",
+    "license_file": "bench/reference/vendor/glaze/LICENSE",
+    "license_sha256": "5d49e66411a0807a7c8d6b911b9a26b59e940c71aebe561a3ad8b0b80ac4b7b6",
+    "umbrella_header": "bench/reference/vendor/glaze/include/glaze/glaze.hpp",
+    "umbrella_header_sha256": "97e9ad5f877da1bfd3a3afa3dd0b2b30b4a9d815514eb3fd375af8cbc7adaa54",
+    "license_provenance": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/LICENSE",
+    "embedded_components": [
+      {
+        "name": "fast_float",
+        "version": "8.0.2",
+        "upstream": "https://github.com/fastfloat/fast_float",
+        "license": "Apache-2.0 OR MIT OR BSL-1.0",
+        "retained_notice": "bench/reference/vendor/glaze/include/glaze/util/fast_float.hpp",
+        "source_sha256": "ea5bed7d198fe8263d4fc7885a98b4edf40e4c21f9957e676a12a325d28db12e",
+        "use": "Glaze's decimal-to-binary floating-point conversion, adapted by glaze_fast_float.hpp"
+      },
+      {
+        "name": "zmij",
+        "upstream": "https://github.com/vitaut/zmij",
+        "license": "MIT OR BSL-1.0",
+        "retained_notice": "bench/reference/vendor/glaze/include/glaze/util/zmij.hpp:4-22",
+        "pin": "Exact adapted source is pinned by the enclosing Glaze commit/tree; no independent upstream revision is declared by that header",
+        "use": "Glaze's binary-to-decimal floating-point serialization"
+      }
+    ]
+  },
+  "strict_guard_dependency": {
+    "name": "simdjson",
+    "role": "Independent eager DOM validation plus recursive decoded-key duplicate and finite-number checks; inside every timed decode",
+    "source_lock": "bench/reference/simdjson.lock.json",
+    "api_provenance": "https://github.com/simdjson/simdjson/blob/v5.0.5/doc/basics.md"
+  },
+  "implementation": {
+    "source": "bench/reference/glaze.cpp",
+    "language_standard": "C++23",
+    "language_requirement_evidence": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/CMakeLists.txt#L71",
+    "observed_compiler": "c++ (GCC) 16.2.1 20261122",
+    "build_command": "c++ -std=c++23 -O3 -DNDEBUG -pthread -Ibench/reference/vendor/glaze/include -Ibench/reference/vendor/simdjson/singleheader bench/reference/glaze.cpp bench/reference/vendor/simdjson/singleheader/simdjson.cpp -o /tmp/glaze-reference",
+    "policy_command": "/tmp/glaze-reference policy",
+    "benchmark_cli": "/tmp/glaze-reference <record|sequence|dynamic> <decode|encode> <cold|reused> <input> <iterations> <output> <sample-id>",
+    "models": {
+      "record": "Compile-time glz::meta<Record>: id uint64_t, text std::string; missing fields rejected",
+      "sequence": "std::vector<uint64_t>; policy probes reject negative/overflow/noninteger elements and preserve 0, 2^32 and u64::MAX",
+      "dynamic": "glz::generic_u64, preserving uint64_t/int64_t before falling back to double"
+    },
+    "api_provenance": [
+      "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/docs/json.md",
+      "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/include/glaze/json/generic_fwd.hpp",
+      "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/include/glaze/core/opts.hpp"
+    ],
+    "algorithm_provenance": [
+      {
+        "algorithm": "Direct compile-time reflected parsing/writing and object-key lookup",
+        "source": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/docs/json.md#compile-time-optimizations"
+      },
+      {
+        "algorithm": "Decimal-to-binary conversion through the pinned fast_float 8.0.2 implementation and Glaze adapter",
+        "source": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/include/glaze/util/glaze_fast_float.hpp"
+      },
+      {
+        "algorithm": "Integer-to-ASCII conversion using digit-pair tables",
+        "source": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/include/glaze/util/itoa.hpp"
+      },
+      {
+        "algorithm": "Floating-point-to-ASCII conversion via the pinned Glaze zmij adaptation",
+        "source": "https://github.com/stephenberry/glaze/blob/43b175e7446862b84ed07b2e5f5138433777680e/include/glaze/util/zmij.hpp"
+      }
+    ],
+    "parser_passes_per_decode": 2,
+    "parser_passes_per_encode": 0,
+    "timing": "Decode includes eager simdjson validation, recursive decoded-key/finite checks and Glaze materialization. Encode includes Glaze serialization only. Source reads, one padded-source copy, encode setup decoding, reused warm-up, result reencoding for decode, capacity inspection, result writes and object destruction are outside timed intervals.",
+    "reuse": "Reused decode reads into a persistent Glaze destination and reuses the guard parser. Cold decode uses a fresh destination and guard parser each iteration. Reused encode retains std::string output capacity; cold encode resets that output before timing. Nested destination reuse is library-dependent, not assumed.",
+    "capacities": "Actual std::string/vector logical capacities only. Output string capacity excludes its terminator; decoded capacity recursively sums exposed strings and vectors, including SSO. Map/variant/parser storage, heap allocations and process memory are not inferred from those numbers.",
+    "copy_instrumentation": "Only the explicit setup padded source copy is known; library-internal payload copies are unavailable and reported null",
+    "strict_policy": "Decoded-name duplicates (including nested escaped aliases), invalid UTF-8, unpaired surrogates, malformed syntax, trailing non-whitespace input and nonfinite values are rejected by the explicit guard. Null-valued dynamic object members are preserved on write. escape_control_characters is enabled so every control byte round-trips as legal JSON; policy probes verify all 32 control bytes plus quote and backslash. Policy probes exit nonzero on unexpected acceptance."
+  },
+  "dependency_commands_run": [
+    "git ls-remote --tags https://github.com/stephenberry/glaze.git 'refs/tags/v*'",
+    "mkdir -p bench/reference/vendor && git clone --depth 1 --branch v9.1.0 https://github.com/stephenberry/glaze.git bench/reference/vendor/glaze",
+    "git -C bench/reference/vendor/glaze rev-parse HEAD",
+    "git -C bench/reference/vendor/glaze show -s --format='%H%n%cI%n%s' HEAD",
+    "git -C bench/reference/vendor/glaze rev-parse 'HEAD^{tree}'",
+    "git -C bench/reference/vendor/glaze archive --format=tar HEAD | sha256sum",
+    "git -C bench/reference/vendor/glaze archive --format=tar HEAD include LICENSE | sha256sum",
+    "git ls-remote https://github.com/simdjson/simdjson.git refs/tags/v5.0.5 'refs/tags/v5.0.5^{}'",
+    "sha256sum bench/reference/vendor/glaze/include/glaze/glaze.hpp bench/reference/vendor/glaze/include/glaze/util/fast_float.hpp bench/reference/vendor/glaze/tests/ut/LICENSE",
+    "c++ --version",
+    "rm -rf bench/reference/vendor/glaze/.git"
+  ],
+  "installation_commands_run": [],
+  "verification_commands_run": []
+}

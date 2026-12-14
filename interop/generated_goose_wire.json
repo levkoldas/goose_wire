@@ -1,0 +1,15 @@
+{
+  "formats": ["model", "json", "cbor", "msgpack", "postcard"],
+  "types": {
+    "generated_interop::Record": {
+      "derive": ["serialize", "deserialize"]
+    },
+    "generated_interop::Event..": {
+      "derive": ["serialize", "deserialize"],
+      "variants": {
+        "Count": {"shape": "newtype"},
+        "Pair": {"shape": "tuple"}
+      }
+    }
+  }
+}

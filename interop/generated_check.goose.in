@@ -1,0 +1,124 @@
+import std;
+import os;
+import goose_wire.model;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.postcard;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import .models;
+import .codecs;
+
+fn check_record(value: generated_interop::Record&) {
+    assert(value.label.bytes == "named Ω");
+    assert(value.count == 0xFFFFFFFFFFFFFFFF);
+    assert(value.delta == 0x8000000000000000 as i64);
+}
+fn check_event(name: const u8[:], value: generated_interop::Event..&) {
+    match value {
+        Idle => assert(name == "enum_unit"),
+        Count payload => { assert(name == "enum_newtype"); assert(payload.value == 0xFFFFFFFF); },
+        Pair payload => {
+            assert(name == "enum_tuple");
+            assert(payload.first == -32768 && payload.second.bytes == "雪");
+        },
+        Named payload => { assert(name == "enum_struct"); assert(payload.enabled); }
+    }
+}
+fn encode_value<E>(name: const u8[:], encoder: E&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    if name == "record" {
+        var value = generated_interop::Record { goose_wire_model::Text { "named Ω" }, 0xFFFFFFFFFFFFFFFF, 0x8000000000000000 as i64 };
+        assert(goose_wire_generated::@ENCODE_RECORD@(value, encoder, ws, goose_wire_model::Limits {}));
+    } else {
+        var value: generated_interop::Event.. = if name == "enum_unit" { generated_interop::Event.Idle }
+            else if name == "enum_newtype" { generated_interop::Event.Count { 0xFFFFFFFF } }
+            else if name == "enum_tuple" { generated_interop::Event.Pair { -32768, goose_wire_model::Text { "雪" } } }
+            else { generated_interop::Event.Named { true } };
+        assert(goose_wire_generated::@ENCODE_EVENT@(value, encoder, ws, goose_wire_model::Limits {}));
+    }
+    // Generated codecs dispatch directly to the selected backend, not a dynamic
+    // tape populated by the fixture harness.
+    assert(ws.accounting.model_tokens == 0);
+}
+fn encode_decoded<E>(name: const u8[:], document: goose_wire_tape::DocumentOwner&, encoder: E&) {
+    var decoder = goose_wire_workspace::DecodeWorkspace {};
+    var writer = goose_wire_workspace::DecodeWorkspace {};
+    if name == "record" {
+        let outcome = goose_wire_generated::@DECODE_RECORD@(goose_wire_tape::root(document), decoder);
+        match outcome {
+            Value item => {
+                check_record(item.value);
+                assert(goose_wire_generated::@ENCODE_RECORD@(item.value, encoder, writer, goose_wire_model::Limits {}));
+            },
+            Error item => abort(item.error.detail)
+        }
+    } else {
+        let outcome = goose_wire_generated::@DECODE_EVENT@(goose_wire_tape::root(document), decoder);
+        match outcome {
+            Value item => {
+                check_event(name, item.value);
+                assert(goose_wire_generated::@ENCODE_EVENT@(item.value, encoder, writer, goose_wire_model::Limits {}));
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    assert(writer.accounting.model_tokens == 0);
+}
+fn binary<P>(name: const u8[:], document: goose_wire_tape::DocumentOwner&, profile: P,
+             own_path: const u8[:], decoded_path: const u8[:]) {
+    var own = goose_wire_direct_binary::Encoder<P> { profile: profile };
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    encode_value(name, own, ws);
+    assert(write_file(own_path, own.output));
+    var decoded = goose_wire_direct_binary::Encoder<P> { profile: profile };
+    encode_decoded(name, document, decoded);
+    assert(write_file(decoded_path, decoded.output));
+}
+fn main() {
+    assert(arg_count() == 7);
+    var name: u8[>..] = []; arg(1, name);
+    var format: u8[>..] = []; arg(2, format);
+    var profile: u8[>..] = []; arg(3, profile);
+    var input_path: u8[>..] = []; arg(4, input_path);
+    var own_path: u8[>..] = []; arg(5, own_path);
+    var decoded_path: u8[>..] = []; arg(6, decoded_path);
+    assert(name == "record" || name == "enum_unit" || name == "enum_newtype" || name == "enum_tuple" || name == "enum_struct");
+    if format == "msgpack" { assert(profile == "named" || profile == "positional"); }
+    else { assert(profile == "default"); }
+    var input: u8[>..] = []; assert(read_file(input_path, input));
+    var document = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    if format == "json" { assert(goose_wire_json::parse_document(input, document, parser)); }
+    else if format == "cbor" { assert(goose_wire_cbor::parse_document(input, document, parser, goose_wire_model::Limits {})); }
+    else if format == "msgpack" {
+        assert(goose_wire_msgpack::parse_document(input, document, parser, goose_wire_msgpack::Options { named_structs: profile == "named" }));
+    } else {
+        assert(format == "postcard");
+        var graph = goose_wire_descriptor::DescriptorGraph {};
+        var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, parser, goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, 0 }));
+        assert(goose_wire_workspace::reset(parser));
+        let root = if name == "record" { goose_wire_generated::@DESCRIPTOR_RECORD@() } else { goose_wire_generated::@DESCRIPTOR_EVENT@() };
+        assert(goose_wire_postcard::decode_exact(input, graph, root, document, parser, goose_wire_model::Limits {}));
+    }
+    if format == "json" {
+        var own = goose_wire_direct_json::Encoder {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        encode_value(name, own, ws);
+        assert(write_file(own_path, own.output));
+        var decoded = goose_wire_direct_json::Encoder {};
+        encode_decoded(name, document, decoded);
+        assert(write_file(decoded_path, decoded.output));
+    } else if format == "cbor" {
+        binary(name, document, goose_wire_direct_binary::CBOR {}, own_path, decoded_path);
+    } else if format == "msgpack" {
+        binary(name, document, goose_wire_direct_binary::MessagePack { named_structs: profile == "named" }, own_path, decoded_path);
+    } else {
+        binary(name, document, goose_wire_direct_binary::Postcard {}, own_path, decoded_path);
+    }
+}

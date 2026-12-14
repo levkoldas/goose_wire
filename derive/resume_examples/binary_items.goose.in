@@ -1,0 +1,161 @@
+import std;
+import .models;
+import .binary_codecs;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.borrowed;
+import goose_wire.binary_items;
+import goose_wire.cbor_stream;
+import goose_wire.msgpack;
+import goose_wire.msgpack_stream;
+import goose_wire.postcard_stream;
+
+root struct Collected { items: resume_consumer_fixture::BorrowedChild[>..] = [] }
+fn collect(state: Collected&, value: resume_consumer_fixture::BorrowedChild, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    assert(ws.path.len == 1 && ws.path[0].id == state.items.len as u64);
+    state.items.push(value);
+    true
+}
+fn atomic<P>(parser: P&, graph: goose_wire_descriptor::DescriptorGraph&, prefix: const u8[:], suffix: const u8[:]) {
+    var state = goose_wire_generated::@@ARRAY_STATE@@<P> { parser: parser };
+    var doc = goose_wire_tape::DocumentOwner {}; var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {}; var codec = goose_wire_workspace::DecodeWorkspace {};
+    const if same<P, goose_wire_postcard_stream::Parser> {
+        assert(goose_wire_generated::@@POSTCARD_BEGIN@@(state, doc, codec, retained, ws, graph));
+    } else {
+        const if same<P, goose_wire_msgpack_stream::Parser> {
+            assert(goose_wire_generated::@@MSGPACK_BEGIN@@(state, doc, codec, retained, ws, true, goose_wire_msgpack::Options { named_structs: false }));
+        } else { assert(goose_wire_generated::@@CBOR_BEGIN@@(state, doc, codec, retained, ws)); }
+    }
+    for byte, i in prefix {
+        const if same<P, goose_wire_postcard_stream::Parser> {
+            let first = goose_wire_generated::@@POSTCARD_FEED@@(state, [byte], false, doc, codec, retained, ws, graph);
+        } else {
+            const if same<P, goose_wire_msgpack_stream::Parser> {
+                let first = goose_wire_generated::@@MSGPACK_FEED@@(state, [byte], false, doc, codec, retained, ws);
+            } else { let first = goose_wire_generated::@@CBOR_FEED@@(state, [byte], false, doc, codec, retained, ws); }
+        }
+        assert(codec.slots.len == (if i == prefix.len - 1 { 1 } else { 0 }));
+        assert(state.state == goose_wire_model::State.Suspended && state.outcomes.len == 0 && retained.used == 0);
+    }
+    const if same<P, goose_wire_postcard_stream::Parser> {
+        let last = goose_wire_generated::@@POSTCARD_FEED@@(state, suffix, true, doc, codec, retained, ws, graph);
+    } else {
+        const if same<P, goose_wire_msgpack_stream::Parser> {
+            let last = goose_wire_generated::@@MSGPACK_FEED@@(state, suffix, true, doc, codec, retained, ws);
+        } else { let last = goose_wire_generated::@@CBOR_FEED@@(state, suffix, true, doc, codec, retained, ws); }
+    }
+    assert(codec.slots.len == 0 && codec.accounting.scratch_bytes == 0 && state.outcomes.len == 1);
+    for &result in state.outcomes {
+        match result {
+            Value &v => assert(v.value.len == 2 && v.value[0].text == "Ada" && v.value[1].text == "B"),
+            Error &e => abort(e.error.detail),
+        }
+    }
+}
+fn borrowed<P>(parser: P&, graph: goose_wire_descriptor::DescriptorGraph&, prefix: const u8[:], suffix: const u8[:], valid: bool) {
+    var visitor = goose_wire_binary_items::Visitor<P> { parser: parser };
+    var doc = goose_wire_tape::DocumentOwner {}; var item = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {}; var scoped = goose_wire_workspace::DecodeWorkspace {};
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var state = Collected {};
+    const if same<P, goose_wire_postcard_stream::Parser> {
+        assert(goose_wire_binary_items::begin(visitor, graph, goose_wire_generated::@@DESCRIPTOR@@(), doc, ws));
+    } else {
+        const if same<P, goose_wire_msgpack_stream::Parser> {
+            assert(goose_wire_binary_items::begin(visitor, doc, ws, true, goose_wire_msgpack::Options { named_structs: false }));
+        } else { assert(goose_wire_binary_items::begin(visitor, doc, ws)); }
+    }
+    fn feed(input: const u8[:], final: bool) -> goose_wire_binary_items::FeedResult {
+        const if same<P, goose_wire_postcard_stream::Parser> {
+            return goose_wire_generated::@@POSTCARD@@(visitor, input, final, graph, doc, ws, item, scoped, retained, state, collect);
+        } else {
+            const if same<P, goose_wire_msgpack_stream::Parser> {
+                return goose_wire_generated::@@MSGPACK@@(visitor, input, final, doc, ws, item, scoped, retained, state, collect);
+            } else { return goose_wire_generated::@@CBOR@@(visitor, input, final, doc, ws, item, scoped, retained, state, collect); }
+        }
+    }
+    for byte, index in prefix {
+        let first = feed([byte], false);
+        assert(first.status == goose_wire_binary_items::Status.NeedInput && first.consumed == 1);
+        assert(first.count == (if index == prefix.len - 1 { 1 } else { 0 }));
+    }
+    assert(state.items.len == 1 && retained.used == 3 && item.tokens.len == 0);
+    const if same<P, goose_wire_postcard_stream::Parser> {
+        // The descriptor can enter the next struct and synthesize its field
+        // name without another byte. No completed item bytes may remain.
+        assert(doc.tokens.len == 3 && doc.tokens[1].kind == goose_wire_model::STRUCT && doc.bytes == "text");
+        assert(doc.spans[1].start == prefix.len as u64);
+    } else { assert(doc.tokens.len == 1 && doc.bytes.len == 0); }
+    assert(ws.accounting.result_bytes == doc.billed_bytes + 3 && !doc.published && !item.published);
+    let last = feed(suffix, true);
+    assert(last.consumed == suffix.len as u64);
+    if valid {
+        assert(last.status == goose_wire_binary_items::Status.ValueComplete && state.items.len == 2 && retained.used == 4);
+    } else {
+        assert(last.status == goose_wire_binary_items::Status.Error && state.items.len == 1 && retained.used == 3);
+        assert(ws.error.category == goose_wire_error::Category.Range && ws.error.path[0].id == 1 && ws.error.path[1].excerpt == "number");
+    }
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == retained.used && retained.current_ticket == 0);
+    assert(doc.tokens.len == 0 && item.tokens.len == 0 && !doc.published && !item.published);
+    let again = feed("", true);
+    assert(again.status == last.status && again.consumed == 0 && again.count == 2);
+    for &child, index in state.items {
+        if index == 0 { assert(child.text == "Ada" && child.number == 7); }
+        else { assert(child.text == "B" && child.number == 8); }
+    }
+}
+fn add(sum: u64&, value: u16, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    sum += value;
+    true
+}
+fn bounded_typed(short: bool) {
+    var parser = goose_wire_cbor_stream::Parser {};
+    var visitor = goose_wire_binary_items::Visitor<goose_wire_cbor_stream::Parser> { parser: parser };
+    var doc = goose_wire_tape::DocumentOwner {}; var item = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {}; var scoped = goose_wire_workspace::DecodeWorkspace {};
+    var sum: u64 = 0;
+    // Root, pending token and scoped token each own a 16-byte source span;
+    // the generated scalar read additionally bills its native u16 result.
+    let peak: u64 = 3 * 48 + storage_size(0 as u16);
+    ws.limits.result_bytes = if short { peak - 1 } else { peak };
+    assert(goose_wire_binary_items::begin(visitor, doc, ws));
+    let first = goose_wire_generated::@@PLAIN@@(visitor, "\x9F", false, doc, ws, item, scoped, sum, add);
+    assert(first.status == goose_wire_binary_items::Status.NeedInput && first.count == 0);
+    for i in 1024 {
+        let result = goose_wire_generated::@@PLAIN@@(visitor, "\x19\x01\x2C", false, doc, ws, item, scoped, sum, add);
+        if short {
+            assert(result.status == goose_wire_binary_items::Status.Error && ws.error.category == goose_wire_error::Category.LimitExceeded);
+            assert(sum == 0 && ws.accounting.result_bytes == 0 && ws.accounting.scratch_bytes == 0);
+            return;
+        }
+        assert(result.status == goose_wire_binary_items::Status.NeedInput && result.count == (i + 1) as u64);
+        assert(sum == (i + 1) as u64 * 300 && ws.accounting.result_bytes == 48);
+    }
+    let end = goose_wire_generated::@@PLAIN@@(visitor, "\xFF", true, doc, ws, item, scoped, sum, add);
+    assert(end.status == goose_wire_binary_items::Status.ValueComplete && end.count == 1024);
+    assert(ws.accounting.result_bytes == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.peak_tokens == 3);
+    assert(ws.accounting.peak_result_bytes == peak);
+}
+fn main() {
+    var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+    var describe_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, describe_ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, 0 }));
+    var cbor = goose_wire_cbor_stream::Parser {}; var msg = goose_wire_msgpack_stream::Parser {};
+    var postcard = goose_wire_postcard_stream::Parser {}; var bad = goose_wire_cbor_stream::Parser {};
+    var a = goose_wire_cbor_stream::Parser {}; var b = goose_wire_msgpack_stream::Parser {}; var c = goose_wire_postcard_stream::Parser {};
+    atomic(a, graph, "\x82\xA2\x64text\x63Ada\x66number\x07", "\xA2\x64text\x61B\x66number\x08");
+    atomic(b, graph, "\x92\x92\xA3Ada\x07", "\x92\xA1B\x08");
+    atomic(c, graph, "\x02\x03Ada\x07", "\x01B\x08");
+    borrowed(cbor, graph, "\x82\xA2\x64text\x63Ada\x66number\x07", "\xA2\x64text\x61B\x66number\x08", true);
+    borrowed(msg, graph, "\x92\x92\xA3Ada\x07", "\x92\xA1B\x08", true);
+    borrowed(postcard, graph, "\x02\x03Ada\x07", "\x01B\x08", true);
+    borrowed(bad, graph, "\x82\xA2\x64text\x63Ada\x66number\x07", "\xA2\x64text\x61B\x66number\x19\x03\xE7", false);
+    bounded_typed(false); bounded_typed(true);
+    print("generated binary root array prefixes, retained typed fields, rollback and bounded scalar storage passed");
+}

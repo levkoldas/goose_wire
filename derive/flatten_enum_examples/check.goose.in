@@ -1,0 +1,169 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.value;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+
+fn entry_at<K, V>(entries: const goose_wire_value::Entry<K, V>[]&, wanted: i64) -> const goose_wire_value::Entry<K, V>& {
+    for &entry, index in entries {
+        if index == wanted { return entry; }
+    }
+    abort("fixture entry index is out of bounds");
+}
+fn parsed(input: const u8[:], document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, document, ws));
+}
+fn event_item(value: flatten_enum_fixture::Event..&) {
+    match value { Item item => assert(item.label_text.bytes == "x"), _ => abort("wrong variant") }
+}
+fn ordered_views(document: goose_wire_tape::DocumentOwner&) {
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    flatten_enum_fixture::read_calls = 0;
+    match decode_Before(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.id == 1 && result.value.detail.title.bytes == "d");
+            event_item(result.value.event);
+            assert(result.value.left.entries.len == 3 && result.value.right.entries.len == 3);
+            assert(entry_at(result.value.left.entries, 0).key.bytes == "kind");
+            assert(entry_at(result.value.left.entries, 2).key.bytes == "z");
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 1);
+    flatten_enum_fixture::read_calls = 0;
+    match decode_After(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.id == 1 && result.value.detail.title.bytes == "d");
+            event_item(result.value.event);
+            assert(result.value.left.entries.len == 4 && result.value.right.entries.len == 4);
+            assert(entry_at(result.value.left.entries, 2).key.bytes == "title");
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 1);
+}
+fn errors_and_capture() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    for text in ["{\"id\":1,\"kind\":7,\"labelText\":\"x\",\"title\":\"d\"}",
+                 "{\"id\":1,\"kind\":\"item\",\"title\":\"d\"}",
+                 "{\"id\":1,\"kind\":\"pair\",\"leftText\":\"x\",\"title\":\"d\"}",
+                 "{\"id\":1,\"kind\":\"item\",\"labelText\":\"x\",\"legacy\":\"y\",\"title\":\"d\"}"] {
+        parsed(text, document, parsews);
+        flatten_enum_fixture::read_calls = 0;
+        match decode_Before(goose_wire_tape::root(document), ws) { Error failed => assert(failed.error.category != goose_wire_error::Category.None), Value result => abort("invalid internal flatten accepted") }
+        assert(flatten_enum_fixture::read_calls == 0 && ws.accounting.scratch_bytes == 0);
+    }
+    assert(goose_wire_workspace::reset(parsews));
+    assert(!goose_wire_json::parse_document("{\"id\":1,\"kind\":\"item\",\"\\u006bind\":\"item\",\"labelText\":\"x\",\"title\":\"d\"}", document, parsews));
+    assert(parsews.error.category == goose_wire_error::Category.DuplicateField && flatten_enum_fixture::read_calls == 0);
+    parsed("{\"kind\":\"old\",\"legacy\":\"x\",\"title\":\"d\",\"leftText\":\"inactive\",\"z\":true}", document, parsews);
+    flatten_enum_fixture::read_calls = 0;
+    match decode_Captured(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            event_item(result.value.event);
+            assert(result.value.extras.entries.len == 2);
+            assert(entry_at(result.value.extras.entries, 0).key.bytes == "leftText" && entry_at(result.value.extras.entries, 1).key.bytes == "z");
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 1);
+    parsed("{\"kind\":\"future\",\"title\":\"d\",\"labelText\":\"inactive\"}", document, parsews);
+    flatten_enum_fixture::read_calls = 0;
+    match decode_Captured(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            match result.value.event { Unknown => {}, _ => abort("unknown tag did not select declared unit fallback") }
+            assert(result.value.extras.entries.len == 1 && entry_at(result.value.extras.entries, 0).key.bytes == "labelText");
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 0);
+    parsed("{\"kind\":\"pair\",\"leftText\":\"l\",\"rightText\":\"r\",\"title\":\"d\"}", document, parsews);
+    match decode_Captured(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            match result.value.event { Pair pair => assert(pair.left_text.bytes == "l" && pair.right_text.bytes == "r"), _ => abort("wrong pair variant") }
+            assert(result.value.extras.entries.len == 0);
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 1);
+    flatten_enum_fixture::read_calls = 0;
+    parsed("{\"kind\":\"ready\",\"title\":\"d\",\"z\":true}", document, parsews);
+    match decode_Captured(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            match result.value.event { Ready => {}, _ => abort("wrong unit variant") }
+            assert(result.value.extras.entries.len == 1 && entry_at(result.value.extras.entries, 0).key.bytes == "z");
+        }
+    }
+    assert(flatten_enum_fixture::read_calls == 0);
+}
+fn collisions() {
+    for present in [false, true] {
+        var value = flatten_enum_fixture::Collision {
+            event: flatten_enum_fixture::Event.Item { label_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("x") } },
+            label_text: goose_wire_model::Text { bytes: if present { flatten_enum_fixture::copied("collision") } else { [] } }
+        };
+        var encoder = goose_wire_direct_json::Encoder {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        flatten_enum_fixture::predicates = 0;
+        let ok = goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {});
+        assert(flatten_enum_fixture::predicates == 1);
+        if present { assert(!ok && ws.error.category == goose_wire_error::Category.DuplicateField); }
+        else { assert(ok && encoder.output == "{\"kind\":\"item\",\"labelText\":\"x\"}"); }
+    }
+}
+fn crosscheck(directory: const u8[:]) {
+    var value = flatten_enum_fixture::Before {
+        id: 1,
+        event: flatten_enum_fixture::Event.Item { label_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("x") } },
+        detail: flatten_enum_fixture::Detail { title: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("d") } },
+        left: goose_wire_value::OrderedMap<goose_wire_model::Text, goose_wire_model::Text> { entries: [goose_wire_value::Entry<goose_wire_model::Text, goose_wire_model::Text> { goose_wire_model::Text { bytes: flatten_enum_fixture::copied("z") }, goose_wire_model::Text { bytes: flatten_enum_fixture::copied("q") } }] },
+        right: goose_wire_value::OrderedMap<goose_wire_model::Text, goose_wire_model::Text> { entries: [] }
+    };
+    for profile in ["json", "cbor", "msgpack", "msgpack-positional"] {
+        var input_path: u8[>..] = []; format(input_path, directory, "/rust.", profile);
+        var output_path: u8[>..] = []; format(output_path, directory, "/goose.", profile);
+        var input: u8[>..] = []; assert(read_file(input_path, input));
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        if profile == "json" {
+            assert(goose_wire_json::parse_document(input, document, parsews));
+            var encoder = goose_wire_direct_json::Encoder {};
+            assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+            assert(encoder.output == input && write_file(output_path, encoder.output));
+        } else if profile == "cbor" {
+            assert(goose_wire_cbor::parse_document(input, document, parsews, parsews.limits));
+            var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> {};
+            assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+            assert(write_file(output_path, encoder.output));
+        } else {
+            assert(goose_wire_msgpack::parse_document(input, document, parsews, goose_wire_msgpack::Options { named_structs: profile == "msgpack" }));
+            var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> { profile: goose_wire_direct_binary::MessagePack { named_structs: profile == "msgpack" } };
+            assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+            assert(encoder.output == input && write_file(output_path, encoder.output));
+        }
+        ordered_views(document);
+    }
+}
+fn main() {
+    let args = ::args(); assert(args.len == 2);
+    errors_and_capture(); collisions();
+    var document = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"id\":1,\"kind\":\"old\",\"legacy\":\"x\",\"title\":\"d\",\"z\":\"q\"}", document, ws);
+    ordered_views(document);
+    crosscheck(args[1]);
+    print("native flattened internal enum behavior passed\n");
+}

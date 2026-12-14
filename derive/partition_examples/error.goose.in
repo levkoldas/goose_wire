@@ -1,0 +1,52 @@
+fn errors_@@FORMAT@@_@@ROOT@@(input: const u8[:], seed: u64@@GRAPH_PARAMETER@@) -> Failure {
+    reset_hooks();
+    let cuts = boundaries(input);
+    var parser = @@PARSER@@::Parser {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var state = goose_wire_generated::@@STATE@@<@@PARSER@@::Parser> { parser: parser };
+    assert(goose_wire_generated::@@BEGIN@@(state, doc, codecws, parsews@@GRAPH_ARGUMENT@@));
+    var at: i64 = 0;
+    var rng: u64 = seed + 0xd1b54a32d192ed03;
+    while at < input.len {
+        let count = if seed == 32 { input.len - at } else { chunk(input, cuts, at, seed, rng) };
+        let final = at + count == input.len;
+        let before = totals(parsews); let codec_before = totals(codecws);
+        let result = goose_wire_generated::@@FEED@@(state, input[at..at + count], final, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+        advances(before, parsews); advances(codec_before, codecws);
+        match result {
+            NeedInput part => {
+                assert(!final && part.consumed == count as u64 && state.outcomes.len == 0);
+                assert(partition_fixture::hook_calls == 0 && codecws.accounting.work == 0);
+                assert(parsews.accounting.input_bytes == (at + count) as u64 && parser.offset == (at + count) as u64);
+            },
+            Value => abort("invalid generated input published a value"),
+            Error rejected => {
+                assert(rejected.consumed <= count as u64 && state.outcomes.len == 1);
+                assert(state.state == goose_wire_model::State.Failed && rejected.error.category != goose_wire_error::Category.None);
+                assert(partition_fixture::hook_calls <= 1);
+                if partition_fixture::hook_calls == 1 { assert(final && partition_fixture::hook_workspace == codecws.identity); }
+                var expected = failure(rejected.error, parsews, codecws);
+                clean(parsews, codecws, doc);
+                let terminal = totals(parsews); let codec_terminal = totals(codecws);
+                for repeat in 3 {
+                    let again = goose_wire_generated::@@FEED@@(state, "", true, doc, codecws, parsews@@GRAPH_ARGUMENT@@);
+                    match again {
+                        Error cached => {
+                            assert(cached.consumed == 0);
+                            same_failure(failure(cached.error, parsews, codecws), expected);
+                        },
+                        _ => abort("terminal error changed into a value or suspension"),
+                    }
+                    assert(state.outcomes.len == 1);
+                    unchanged(terminal, parsews); unchanged(codec_terminal, codecws);
+                    clean(parsews, codecws, doc);
+                }
+                return expected;
+            },
+        }
+        at += count;
+    }
+    abort("invalid final root suspended");
+}

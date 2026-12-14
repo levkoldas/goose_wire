@@ -1,0 +1,183 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.json_format;
+import goose_wire.json_items;
+
+fn valid_input() -> const u8[:] {
+    return "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9}";
+}
+fn check_value(value: sorted_name_fixture::Record&) {
+    assert(value.a == 1 && value.b == 2 && value.c == 3 && value.d == 4 && value.e == 5);
+    assert(value.f == 6 && value.g == 7 && value.h == 8 && value.i == 9 && value.ready);
+}
+fn reset_counts() {
+    sorted_name_fixture::hook_calls = 0;
+    sorted_name_fixture::default_calls = 0;
+}
+fn untouched() {
+    assert(sorted_name_fixture::hook_calls == 0 && sorted_name_fixture::default_calls == 0);
+}
+fn bounded(ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::configure_name_profile(ws, goose_wire_model::DynamicNameProfile.BoundedSort));
+    assert(ws.name_binding == 0);
+}
+fn duplicate(error: goose_wire_error::Error&, offset: u64) {
+    assert(error.category == goose_wire_error::Category.DuplicateField);
+    assert(error.format == goose_wire_model::Format.JSON && error.offset == offset);
+    assert(error.has_token && error.detail == "duplicate decoded object name");
+}
+fn atomic_before_publication(input: const u8[:]) {
+    // Every split includes a second nonfinal feed ending immediately before
+    // the object close. A trailing space has already completed the last value.
+    for split in input.len {
+        reset_counts();
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        bounded(parsews); bounded(codecws);
+        let parser_identity = parsews.identity;
+        let codec_identity = codecws.identity;
+        let document_identity = document.identity;
+        {
+            var state = goose_wire_generated::@@STATE@@<goose_wire_json::Parser> { parser: parser };
+            assert(goose_wire_generated::@@BEGIN@@(state, document, codecws, parsews));
+            let first = goose_wire_generated::@@FEED@@(state, input[..split], false, document, codecws, parsews);
+            match first { NeedInput payload => assert(payload.consumed == split as u64), _ => abort("partial sorted object published") }
+            untouched();
+            assert(state.outcomes.len == 0 && !document.published);
+            let second = goose_wire_generated::@@FEED@@(state, input[split..input.len - 1], false, document, codecws, parsews);
+            match second { NeedInput payload => assert(payload.consumed == (input.len - 1 - split) as u64), _ => abort("unclosed duplicate object published") }
+            untouched();
+            assert(state.outcomes.len == 0 && !document.published);
+            assert(parsews.frames.len == 1 && parsews.frames[0].count == 10 && parsews.indices.len == 10);
+            assert(parsews.name_profile == goose_wire_model::DynamicNameProfile.BoundedSort && parsews.name_binding == 0);
+            assert(parsews.accounting.peak_components.duplicate_indexes == 40);
+            // Ten retained indexes plus ten merge-sort indexes: this excludes
+            // both the <=8-name linear path and the host-secret hash table.
+            let final = goose_wire_generated::@@FEED@@(state, input[input.len - 1..], true, document, codecws, parsews);
+            match final {
+                Error failure => { assert(failure.consumed == 1); duplicate(failure.error, (input.len - 1) as u64); },
+                _ => abort("duplicate object produced a typed value"),
+            }
+            untouched();
+            assert(state.state == goose_wire_model::State.Failed && state.outcomes.len == 1);
+            assert(parsews.accounting.peak_components.duplicate_indexes == 80);
+            assert(parsews.indices.len == 0 && parsews.frames.len == 0 && parsews.accounting.scratch_bytes == 0);
+            assert(parsews.accounting.result_bytes == 0 && !document.published && document.tokens.len == 0);
+            assert(codecws.state == goose_wire_model::State.Ready && codecws.error.category == goose_wire_error::Category.None);
+            let repeated = goose_wire_generated::@@FEED@@(state, "", true, document, codecws, parsews);
+            match repeated {
+                Error failure => { assert(failure.consumed == 0); duplicate(failure.error, (input.len - 1) as u64); },
+                _ => abort("terminal duplicate changed to success"),
+            }
+            untouched();
+        }
+        // Recovery uses the same parser, document and both worker workspaces.
+        assert(goose_wire_workspace::reset(parsews) && goose_wire_workspace::reset(codecws));
+        assert(parsews.identity == parser_identity && codecws.identity == codec_identity && document.identity == document_identity);
+        assert(parsews.name_profile == goose_wire_model::DynamicNameProfile.BoundedSort && codecws.name_profile == goose_wire_model::DynamicNameProfile.BoundedSort);
+        var recovered = goose_wire_generated::@@STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@BEGIN@@(recovered, document, codecws, parsews));
+        let held = goose_wire_generated::@@FEED@@(recovered, valid_input(), false, document, codecws, parsews);
+        match held { NeedInput => {}, _ => abort("exact root published before final input") }
+        untouched();
+        assert(recovered.outcomes.len == 0 && !document.published);
+        assert(parsews.accounting.peak_components.duplicate_indexes == 72 && parsews.name_binding == 0);
+        let final = goose_wire_generated::@@FEED@@(recovered, "", true, document, codecws, parsews);
+        match final { Value held => check_value(held.value), Error failure => abort(failure.error.detail), _ => abort("same worker recovery suspended") }
+        assert(sorted_name_fixture::hook_calls == 1 && sorted_name_fixture::default_calls == 1);
+        assert(recovered.outcomes.len == 1 && document.tokens.len == 0 && !document.published);
+        assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+    }
+}
+root struct Collector { values: sorted_name_fixture::Record[>..] = [], calls: u64 = 0 }
+fn collect(state: Collector&, value: sorted_name_fixture::Record, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    check_value(value);
+    state.calls++;
+    state.values.push(value);
+    true
+}
+fn prefix_duplicate(input: const u8[:]) {
+    reset_counts();
+    var visitor = goose_wire_json_items::Visitor {};
+    var parserdoc = goose_wire_tape::DocumentOwner {};
+    var itemdoc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var itemws = goose_wire_workspace::DecodeWorkspace {};
+    var state = Collector {};
+    bounded(parsews); bounded(itemws);
+    assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+    var prefix: u8[>..] = ['['];
+    prefix.append(valid_input()); prefix.push(',');
+    let first = goose_wire_generated::@@ITEMS_FEED@@(visitor, prefix, false, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(first.status == goose_wire_json_items::Status.NeedInput && first.consumed == prefix.len as u64 && first.count == 1);
+    assert(state.calls == 1 && state.values.len == 1 && sorted_name_fixture::hook_calls == 1 && sorted_name_fixture::default_calls == 1);
+    let unfinished = goose_wire_generated::@@ITEMS_FEED@@(visitor, input[..input.len - 1], false, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(unfinished.status == goose_wire_json_items::Status.NeedInput && unfinished.count == 1);
+    assert(unfinished.consumed == (input.len - 1) as u64);
+    assert(parsews.frames.len == 2 && parsews.frames[1].count == 10 && parsews.indices.len == 10);
+    assert(!parserdoc.published && !itemdoc.published && state.calls == 1 && state.values.len == 1);
+    assert(sorted_name_fixture::hook_calls == 1 && sorted_name_fixture::default_calls == 1);
+    let failed = goose_wire_generated::@@ITEMS_FEED@@(visitor, "}]", true, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(failed.status == goose_wire_json_items::Status.Error && failed.consumed == 1 && failed.count == 1);
+    duplicate(parsews.error, (prefix.len + input.len - 1) as u64);
+    assert(visitor.state == goose_wire_model::State.Failed && parsews.name_binding == 0);
+    assert(parsews.accounting.peak_components.duplicate_indexes == 80);
+    assert(state.calls == 1 && state.values.len == 1 && sorted_name_fixture::hook_calls == 1 && sorted_name_fixture::default_calls == 1);
+    check_value(state.values[0]);
+    assert(!parserdoc.published && !itemdoc.published && parserdoc.tokens.len == 0 && itemdoc.tokens.len == 0);
+    assert(parsews.indices.len == 0 && parsews.frames.len == 0 && parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0);
+    let again = goose_wire_generated::@@ITEMS_FEED@@(visitor, "]", true, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(again.status == goose_wire_json_items::Status.Error && again.consumed == 0 && again.count == 1 && state.calls == 1);
+    let parser_identity = parsews.identity;
+    let item_identity = itemws.identity;
+    assert(goose_wire_workspace::reset(parsews) && goose_wire_workspace::reset(itemws));
+    assert(parsews.identity == parser_identity && itemws.identity == item_identity);
+    var recovered = goose_wire_json_items::Visitor {};
+    assert(goose_wire_json_items::begin(recovered, parserdoc, parsews));
+    var good: u8[>..] = ['[']; good.append(valid_input()); good.push(']');
+    let success = goose_wire_generated::@@ITEMS_FEED@@(recovered, good, true, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(success.status == goose_wire_json_items::Status.ValueComplete && success.count == 1);
+    assert(state.calls == 2 && state.values.len == 2 && sorted_name_fixture::hook_calls == 2 && sorted_name_fixture::default_calls == 2);
+    for &value in state.values { check_value(value); }
+    assert(parsews.name_profile == goose_wire_model::DynamicNameProfile.BoundedSort && parsews.name_binding == 0);
+    assert(parsews.accounting.peak_components.duplicate_indexes == 72);
+}
+fn enclosing_failure(suffix: const u8[:], category: goose_wire_error::Category) {
+    reset_counts();
+    var visitor = goose_wire_json_items::Visitor {};
+    var parserdoc = goose_wire_tape::DocumentOwner {};
+    var itemdoc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var itemws = goose_wire_workspace::DecodeWorkspace {};
+    var state = Collector {};
+    bounded(parsews); bounded(itemws);
+    assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+    var prefix: u8[>..] = ['[']; prefix.append(valid_input());
+    let first = goose_wire_generated::@@ITEMS_FEED@@(visitor, prefix, false, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(first.status == goose_wire_json_items::Status.NeedInput && first.count == 1 && state.calls == 1 && state.values.len == 1);
+    let failed = goose_wire_generated::@@ITEMS_FEED@@(visitor, suffix, true, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(failed.status == goose_wire_json_items::Status.Error && failed.count == 1 && parsews.error.category == category);
+    assert(visitor.state == goose_wire_model::State.Failed && state.calls == 1 && state.values.len == 1);
+    assert(sorted_name_fixture::hook_calls == 1 && sorted_name_fixture::default_calls == 1);
+    check_value(state.values[0]);
+    assert(!parserdoc.published && !itemdoc.published && parserdoc.tokens.len == 0 && itemdoc.tokens.len == 0);
+    assert(parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0);
+    let again = goose_wire_generated::@@ITEMS_FEED@@(visitor, "", true, parserdoc, parsews, itemdoc, itemws, state, collect);
+    assert(again.status == goose_wire_json_items::Status.Error && again.consumed == 0 && again.count == 1 && state.calls == 1);
+}
+fn main() {
+    let escaped = "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"\\u0061\":10 }";
+    let equal = "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"a\":10 }";
+    atomic_before_publication(escaped); atomic_before_publication(equal);
+    prefix_duplicate(escaped); prefix_duplicate(equal);
+    enclosing_failure("", goose_wire_error::Category.UnexpectedEnd);
+    enclosing_failure("] false", goose_wire_error::Category.Syntax);
+    print("bounded-sort generated typed publication, duplicate closure, prefix failure and same-worker recovery passed");
+}

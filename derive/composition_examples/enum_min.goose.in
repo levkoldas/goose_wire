@@ -1,0 +1,25 @@
+import std;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.json_format;
+import goose_wire.direct_json;
+import .models;
+import .codecs;
+
+fn main() {
+    let input = "{\"value\":-9223372036854775808}";
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(input, doc, ws));
+    let result = decode_EnumBoundary(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result {
+        Value item => {
+            assert(item.value.value == composition_fixture::State.Other);
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == input && encode_ws.tokens.len == 0);
+        },
+        Error item => abort(item.error.detail)
+    }
+    print("exact i64 minimum enum discriminant passed");
+}

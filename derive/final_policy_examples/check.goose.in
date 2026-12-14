@@ -1,0 +1,365 @@
+import std;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.borrowed;
+import goose_wire.json_format;
+import goose_wire.direct_json;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.encode;
+import goose_wire.integer;
+import goose_wire.tokens;
+import .models;
+import .codecs;
+
+fn document(input: const u8[:], owner: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_tape::ValueRef {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, owner, ws));
+    return goose_wire_tape::root(owner);
+}
+fn output<T>(value: T&, expected: const u8[:]) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == expected && ws.accounting.model_tokens == 0);
+}
+fn typed_output<T>(tag: goose_wire_generated::RootType<T>, value: T&, expected: const u8[:]) {
+    output(value, expected);
+}
+fn registered_decode(id: u32, input: const u8[:], expected: const u8[:],
+                      error: goose_wire_error::Category = goose_wire_error::Category.None) {
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    let value = document(input, owner, parse_ws);
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var calls = 0;
+    fn read<T, Decode>(tag: goose_wire_generated::RootType<T>, scratch: goose_wire_workspace::DecodeWorkspace&) -> bool {
+        calls++;
+        let borrowing = goose_wire_borrowed::Context.Retained { retained, retained.identity, retained.epoch };
+        let result = Decode(value, scratch, borrowing);
+        match result {
+            Value item => { typed_output(tag, item.value, expected); return true; },
+            Error item => { return false; }
+        }
+    }
+    let ok = goose_wire_generated::dispatch_decoder(id, ws, read);
+    if error != goose_wire_error::Category.None {
+        assert(!ok && ws.error.category == error);
+        assert(calls == (if error == goose_wire_error::Category.UnsupportedCapability { 0 } else { 1 }));
+    } else {
+        if !ok { abort(ws.error.detail); }
+        assert(calls == 1);
+        if id == id_BorrowedName { assert(retained.bytes == "Ada" && retained.used == 3); }
+    }
+}
+fn registered_roots() {
+    // Identical input; the runtime ID determines the concrete constructor,
+    // hook order and typed serialization order, not the spelling of the keys.
+    let input = "{\"second\":22,\"id\":3,\"first\":11}";
+    final_policy_fixture::read_order = 0;
+    registered_decode(id_FlatClaims, input, "{\"id\":3,\"first\":11,\"second\":22}");
+    registered_decode(id_FlatReverse, input, "{\"id\":3,\"second\":22,\"first\":11}");
+    assert(final_policy_fixture::read_order == 1221);
+    registered_decode(id_External, "{\"Number\":513}", "{\"Number\":513}");
+    registered_decode(id_External, "{\"Number\":65536}", "", goose_wire_error::Category.Range);
+    registered_decode(id_BorrowedName, "{\"name\":\"A\\u0064a\"}", "{\"name\":\"Ada\"}");
+    let matrix = "{\"before\":\"a\",\"first\":1,\"between\":\"b\",\"bounded\":[2],\"second\":3,\"after\":\"c\"}";
+    registered_decode(id_PositionMatrix, matrix, matrix);
+    // A linked dependency is not a public root; a caller-owned constructor
+    // cannot be invoked as a by-value decoder.
+    for bad in [id_First, id_CounterLog, 0xFFFFFFFF as u32] {
+        registered_decode(bad, input, "", goose_wire_error::Category.UnsupportedCapability);
+    }
+    assert(final_policy_fixture::read_order == 1221);
+
+    var target = final_policy_fixture::CounterLog {};
+    target.values.push(3);
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    let value = document("{\"a\":5,\"z\":4}", owner, parse_ws);
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    fn append<Decode>(tag: goose_wire_generated::RootType<final_policy_fixture::CounterLog>, scratch: goose_wire_workspace::DecodeWorkspace&) -> bool {
+        let result = Decode(value, target, scratch, goose_wire_borrowed::Context.None);
+        return match result { Value => true, Error item => false };
+    }
+    assert(goose_wire_generated::dispatch_decoder_into(id_CounterLog, ws, append));
+    assert(target.values == [3 as u16, 4, 5]);
+}
+fn presence_field_states() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let missing = decode_PresenceField(document("{}", owner, parse_ws), ws);
+    match missing {
+        Value item => {
+            match item.value.value { Missing => {}, _ => abort("absent field was not Missing") }
+            output(item.value, "{}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let nullable = decode_PresenceField(document("{\"value\":null}", owner, parse_ws), ws);
+    match nullable {
+        Value item => {
+            match item.value.value {
+                Present present => match present.value { None => {}, _ => abort("null was not Present(None)") },
+                _ => abort("null was treated as Missing")
+            }
+            output(item.value, "{\"value\":null}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let supplied = decode_PresenceField(document("{\"value\":513}", owner, parse_ws), ws);
+    match supplied {
+        Value item => {
+            match item.value.value {
+                Present present => match present.value { Some some => assert(some.value == 513), _ => abort("integer was not Present(Some)") },
+                _ => abort("integer was treated as Missing")
+            }
+            output(item.value, "{\"value\":513}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let invalid = decode_PresenceField(document("{\"value\":65536}", owner, parse_ws), ws);
+    match invalid { Error item => assert(item.error.category == goose_wire_error::Category.Range), _ => abort("presence payload bypassed u16 range") }
+}
+fn presence_root_and_sequence() {
+    var root_missing: goose_wire_model::Presence<goose_wire_model::Option<u16>> = goose_wire_model::Presence<goose_wire_model::Option<u16>>.Missing;
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::encode(root_missing, encoder, ws, goose_wire_model::Limits {}));
+    assert(ws.error.category == goose_wire_error::Category.UnsupportedCapability && encoder.output.len == 0);
+    assert(goose_wire_workspace::reset(ws));
+    var root_null: goose_wire_model::Presence<goose_wire_model::Option<u16>> = goose_wire_model::Presence<goose_wire_model::Option<u16>>.Present { goose_wire_model::Option<u16>.None };
+    output(root_null, "null");
+    var root_some: goose_wire_model::Presence<goose_wire_model::Option<u16>> = goose_wire_model::Presence<goose_wire_model::Option<u16>>.Present { goose_wire_model::Option<u16>.Some { 513 } };
+    output(root_some, "513");
+    var sequence = final_policy_fixture::PresenceSequence { [root_null, root_missing] };
+    assert(!goose_wire_generated::encode(sequence, encoder, ws, goose_wire_model::Limits {}));
+    assert(ws.error.category == goose_wire_error::Category.UnsupportedCapability && encoder.output.len == 0);
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    let present = decode_PresenceSequence(document("{\"values\":[null,513]}", owner, parse_ws), ws);
+    match present {
+        Value item => {
+            match item.value.values[0] { Present p => match p.value { None => {}, _ => abort("sequence null changed") }, _ => abort("sequence null became Missing") }
+            match item.value.values[1] { Present p => match p.value { Some n => assert(n.value == 513), _ => abort("sequence integer changed") }, _ => abort("sequence integer became Missing") }
+            output(item.value, "{\"values\":[null,513]}");
+        },
+        Error item => abort(item.error.detail)
+    }
+}
+fn external_payload_shapes() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let unit = decode_External(document("\"Idle\"", owner, parse_ws), ws);
+    match unit { Value item => { match item.value { Idle => {}, _ => abort("unit variant changed") } output(item.value, "\"Idle\""); }, Error item => abort(item.error.detail) }
+    let newtype = decode_External(document("{\"Number\":513}", owner, parse_ws), ws);
+    match newtype { Value item => { match item.value { Number p => assert(p.value == 513), _ => abort("newtype variant changed") } output(item.value, "{\"Number\":513}"); }, Error item => abort(item.error.detail) }
+    let tuple = decode_External(document("{\"Pair\":[7,513]}", owner, parse_ws), ws);
+    match tuple { Value item => { match item.value { Pair p => assert(p.first == 7 && p.second == 513), _ => abort("tuple variant changed") } output(item.value, "{\"Pair\":[7,513]}"); }, Error item => abort(item.error.detail) }
+    let named = decode_External(document("{\"Named\":{\"count\":513,\"enabled\":true}}", owner, parse_ws), ws);
+    match named { Value item => { match item.value { Named p => assert(p.enabled && p.count == 513), _ => abort("struct variant changed") } output(item.value, "{\"Named\":{\"enabled\":true,\"count\":513}}"); }, Error item => abort(item.error.detail) }
+    let wrong_newtype = decode_External(document("{\"Number\":{\"value\":513}}", owner, parse_ws), ws);
+    match wrong_newtype { Error item => assert(item.error.category == goose_wire_error::Category.TypeMismatch), _ => abort("newtype accepted named payload") }
+    let wrong_tuple = decode_External(document("{\"Pair\":[7]}", owner, parse_ws), ws);
+    match wrong_tuple { Error item => assert(item.error.category == goose_wire_error::Category.InvalidLength), _ => abort("tuple accepted missing element") }
+    let wrong_struct = decode_External(document("{\"Named\":{\"enabled\":true}}", owner, parse_ws), ws);
+    match wrong_struct { Error item => assert(item.error.category == goose_wire_error::Category.MissingField), _ => abort("struct accepted missing field") }
+}
+fn flattened_declaration_claims() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["{\"second\":22,\"id\":3,\"first\":11}", "{\"old_second\":22,\"old_first\":11,\"leg\\u0061cy\":3,\"ignored\":{\"x\":true}}"] {
+        final_policy_fixture::read_order = 0;
+        let claims = decode_FlatClaims(document(input, owner, parse_ws), ws);
+        match claims {
+            Value item => {
+                assert(item.value.id == 3 && item.value.left.first == 11 && item.value.right.second == 22);
+                assert(final_policy_fixture::read_order == 12);
+                output(item.value, "{\"id\":3,\"first\":11,\"second\":22}");
+            },
+            Error item => abort(item.error.detail)
+        }
+        final_policy_fixture::read_order = 0;
+        let reverse = decode_FlatReverse(document(input, owner, parse_ws), ws);
+        match reverse {
+            Value item => {
+                assert(item.value.id == 3 && item.value.left.first == 11 && item.value.right.second == 22);
+                assert(final_policy_fixture::read_order == 21);
+                output(item.value, "{\"id\":3,\"second\":22,\"first\":11}");
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    final_policy_fixture::read_order = 0;
+    let duplicate = decode_FlatClaims(document("{\"id\":3,\"leg\\u0061cy\":4,\"first\":11,\"second\":22}", owner, parse_ws), ws);
+    match duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("outer alias duplicate survived flatten preparation") }
+    assert(final_policy_fixture::read_order == 0);
+    let nested_duplicate = decode_FlatClaims(document("{\"id\":3,\"first\":11,\"old_first\":12,\"second\":22}", owner, parse_ws), ws);
+    match nested_duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("flattened alias duplicate accepted") }
+    assert(final_policy_fixture::read_order == 0);
+    assert(goose_wire_workspace::reset(parse_ws));
+    assert(!goose_wire_json::parse_document("{\"id\":3,\"\\u0069d\":4,\"first\":11,\"second\":22}", owner, parse_ws));
+    assert(parse_ws.error.category == goose_wire_error::Category.DuplicateField && final_policy_fixture::read_order == 0);
+}
+fn counted_output_and_canonical_hook() {
+    final_policy_fixture::default_calls = 0;
+    final_policy_fixture::hook_calls = 0;
+    var value = final_policy_fixture::Counted { 7, 9 };
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    var metadata_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Serialization, metadata_ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    assert(graph.types.len > descriptor_Counted());
+    assert(final_policy_fixture::default_calls == 0 && final_policy_fixture::hook_calls == 0);
+    var schema = goose_wire_schema::Export {};
+    var schema_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_schema::export_schema(schema, graph, descriptor_Counted(), goose_wire_schema::Direction.Serialization, options, schema_ws, goose_wire_model::Limits {}));
+    assert(schema.complete && schema.bytes.len != 0);
+    assert(final_policy_fixture::default_calls == 0 && final_policy_fixture::hook_calls == 0);
+    for style in [goose_wire_json::Style.Compact, goose_wire_json::Style.JCS] {
+        var model = goose_wire_tape::DocumentOwner {};
+        var model_ws = goose_wire_workspace::DecodeWorkspace {};
+        let before = final_policy_fixture::hook_calls;
+        assert(encode_Counted(value, model, model_ws));
+        assert(model.published && model.tokens[0].c == 2);
+        assert(final_policy_fixture::default_calls == 0 && final_policy_fixture::hook_calls == before + 1);
+        var bytes: u8[>..] = [];
+        var output_ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_json::write_document(model, bytes, output_ws, goose_wire_json::WriteOptions { style: style }));
+        if style == goose_wire_json::Style.Compact { assert(bytes == "{\"z\":7,\"a\":9}"); }
+        else { assert(bytes == "{\"a\":9,\"z\":7}"); }
+        assert(final_policy_fixture::default_calls == 0 && final_policy_fixture::hook_calls == before + 1);
+    }
+    assert(final_policy_fixture::hook_calls == 2);
+    output(value, "{\"z\":7,\"a\":9}");
+    assert(final_policy_fixture::hook_calls == 3 && final_policy_fixture::default_calls == 0);
+}
+fn incomplete_candidates_are_fatal() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let unread = decode_ReplayUnread(document("{\"value\":7}", owner, parse_ws), ws);
+    match unread { Error item => assert(item.error.category == goose_wire_error::Category.APIState), _ => abort("unread callback candidate was published") }
+    assert(final_policy_fixture::unread_calls == 1 && final_policy_fixture::later_calls == 0);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+    let trailing = decode_ReplayTrailing(document("{\"value\":[7,8]}", owner, parse_ws), ws);
+    match trailing { Error item => assert(item.error.category == goose_wire_error::Category.APIState), _ => abort("trailing unread callback content was published") }
+    assert(final_policy_fixture::trailing_calls == 1 && final_policy_fixture::later_calls == 0);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+    let complete = decode_ReplayComplete(document("{\"value\":[7,8]}", owner, parse_ws), ws);
+    match complete {
+        Value item => match item.value { First p => assert(p.value == 7), _ => abort("complete first candidate lost declaration order") },
+        Error item => abort(item.error.detail)
+    }
+    assert(final_policy_fixture::complete_calls == 1 && final_policy_fixture::later_calls == 0);
+    assert(ws.accounting.scratch_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+}
+fn candidate_hooks_are_not_cached() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let retained = document("{\"value\":7}", owner, parse_ws);
+    for attempt in 2 {
+        let result = decode_ReplayReject(retained, ws);
+        match result {
+            Value item => match item.value { Later p => assert(p.value == 7), _ => abort("range-rejecting candidate won") },
+            Error item => abort(item.error.detail)
+        }
+        assert(final_policy_fixture::range_calls == attempt + 1 && final_policy_fixture::later_calls == attempt + 1);
+        assert(ws.accounting.scratch_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+    }
+}
+fn construction_position_matrix() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let built = decode_PositionMatrix(document("{\"after\":\"tail\",\"second\":9,\"bounded\":[1,2,65535],\"between\":\"middle\",\"first\":513,\"before\":\"head\"}", owner, parse_ws), ws);
+    match built {
+        Value item => {
+            assert(item.value.before.bytes == "head" && item.value.between.bytes == "middle" && item.value.after.bytes == "tail");
+            assert(item.value.first == 513 && item.value.second == 9);
+            assert(item.value.bounded.len == 3 && item.value.bounded[0] == 1 && item.value.bounded[1] == 2 && item.value.bounded[2] == 65535);
+            output(item.value, "{\"before\":\"head\",\"first\":513,\"between\":\"middle\",\"bounded\":[1,2,65535],\"second\":9,\"after\":\"tail\"}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let empty = decode_PositionMatrix(document("{\"before\":\"\",\"first\":0,\"between\":\"\",\"bounded\":[],\"second\":0,\"after\":\"\"}", owner, parse_ws), ws);
+    match empty {
+        Value item => assert(item.value.before.bytes.len == 0 && item.value.between.bytes.len == 0 && item.value.after.bytes.len == 0 && item.value.bounded.len == 0),
+        Error item => abort(item.error.detail)
+    }
+    let overflow = decode_PositionMatrix(document("{\"before\":\"head\",\"first\":513,\"between\":\"middle\",\"bounded\":[1,2,3,4,5],\"second\":9,\"after\":\"tail\"}", owner, parse_ws), ws);
+    match overflow { Error item => assert(item.error.category == goose_wire_error::Category.InvalidLength), _ => abort("bounded native array exceeded physical capacity") }
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+}
+fn construction_hook_order() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    final_policy_fixture::read_order = 0;
+    let built = decode_OrderedHooks(document("{\"third\":3,\"second\":2,\"first\":1}", owner, parse_ws), ws);
+    match built { Value item => assert(item.value.first == 1 && item.value.second == 2 && item.value.third == 3), Error item => abort(item.error.detail) }
+    assert(final_policy_fixture::read_order == 123);
+    final_policy_fixture::read_order = 0;
+    let malformed = decode_OrderedHooks(document("{\"third\":3,\"second\":\"bad\",\"first\":1}", owner, parse_ws), ws);
+    match malformed { Error item => assert(item.error.category == goose_wire_error::Category.TypeMismatch && item.error.path.len == 1 && item.error.path[0].id == 1), _ => abort("malformed middle hook published a value") }
+    assert(final_policy_fixture::read_order == 12);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0 && ws.slots.len == 0 && ws.cursors.len == 0);
+    final_policy_fixture::read_order = 0;
+    let missing = decode_OrderedHooks(document("{\"third\":3,\"first\":1}", owner, parse_ws), ws);
+    match missing { Error item => assert(item.error.category == goose_wire_error::Category.MissingField && item.error.path.len == 1 && item.error.path[0].id == 1), _ => abort("required hook field was defaulted") }
+    assert(final_policy_fixture::read_order == 0);
+    final_policy_fixture::read_order = 0;
+    let duplicate = decode_OrderedHooks(document("{\"third\":3,\"first\":1,\"old_first\":4,\"second\":2}", owner, parse_ws), ws);
+    match duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("aliased duplicate reached hook evaluation") }
+    assert(final_policy_fixture::read_order == 0);
+}
+fn oracle_value(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, kind: u8) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_encode::begin(document, ws, goose_wire_model::Limits {}));
+    if kind == goose_wire_model::TEXT { assert(goose_wire_encode::text(document, ws, "x")); }
+    else if kind == goose_wire_model::BYTES { assert(goose_wire_encode::bytes(document, ws, "x")); }
+    else {
+        assert(goose_wire_encode::begin_compound(document, ws, kind, true, 1, 0));
+        if kind == goose_wire_model::STRUCT { assert(goose_wire_encode::identity(document, ws, 0, "Oracle", "")); }
+        if kind == goose_wire_model::STRUCT || kind == goose_wire_model::MAP { assert(goose_wire_encode::text(document, ws, "value")); }
+        assert(goose_wire_encode::unsigned(document, ws, goose_wire_model::U8, goose_wire_integer::UInt128 { 7, 0 }));
+        assert(goose_wire_encode::end_compound(document, ws));
+    }
+    assert(goose_wire_encode::finish(document, ws));
+}
+fn model_oracle_distinctions(left_kind: u8, right_kind: u8) {
+    var left = goose_wire_tape::DocumentOwner {};
+    var right = goose_wire_tape::DocumentOwner {};
+    var left_ws = goose_wire_workspace::DecodeWorkspace {};
+    var right_ws = goose_wire_workspace::DecodeWorkspace {};
+    var compare_ws = goose_wire_workspace::DecodeWorkspace {};
+    oracle_value(left, left_ws, left_kind);
+    oracle_value(right, right_ws, right_kind);
+    assert(!goose_wire_tokens::equal(goose_wire_tape::root(left), goose_wire_tape::root(right), compare_ws));
+    assert(goose_wire_workspace::reset(compare_ws));
+    oracle_value(right, right_ws, left_kind);
+    assert(goose_wire_tokens::equal(goose_wire_tape::root(left), goose_wire_tape::root(right), compare_ws));
+}
+fn main() {
+    registered_roots();
+    presence_field_states();
+    presence_root_and_sequence();
+    external_payload_shapes();
+    flattened_declaration_claims();
+    counted_output_and_canonical_hook();
+    incomplete_candidates_are_fatal();
+    candidate_hooks_are_not_cached();
+    construction_position_matrix();
+    construction_hook_order();
+    model_oracle_distinctions(goose_wire_model::SEQUENCE, goose_wire_model::TUPLE);
+    model_oracle_distinctions(goose_wire_model::TEXT, goose_wire_model::BYTES);
+    model_oracle_distinctions(goose_wire_model::STRUCT, goose_wire_model::MAP);
+    print("native final policy semantic consumers complete");
+}

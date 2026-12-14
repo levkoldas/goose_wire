@@ -1,0 +1,7 @@
+{
+  "formats": ["json"],
+  "types": {
+    "name_scope_fixture::Strict": {"deny_unknown_fields": true},
+    "name_scope_fixture::Captured": {"fields": {"extras": {"capture": true}}}
+  }
+}

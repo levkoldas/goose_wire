@@ -1,0 +1,49 @@
+{
+  "tag": "go1.23.4",
+  "ls_remote": {
+    "url": "https://go.googlesource.com/go",
+    "ref": "refs/tags/go1.23.4",
+    "object": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95"
+  },
+  "gitiles_url": "https://go.googlesource.com/go/+/refs/tags/go1.23.4?format=JSON",
+  "gitiles_commit": {
+    "commit": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+    "tree": "cde752c9cafd6314b74dbd489bc038bdedf674cb",
+    "parents": [
+      "5164a865e3de723f07976edac234c4d6a814128e"
+    ],
+    "author": {
+      "name": "Gopher Robot",
+      "email": "gobot@golang.org",
+      "time": "Tue Dec 03 17:22:32 2024 +0000"
+    },
+    "committer": {
+      "name": "Gopher Robot",
+      "email": "gobot@golang.org",
+      "time": "Tue Dec 03 18:27:46 2024 +0000"
+    },
+    "message": "[release-branch.go1.23] go1.23.4\n\nChange-Id: I8d26e5231e868476949390ec900f0273c816d807\nReviewed-on: https://go-review.googlesource.com/c/go/+/633217\nReviewed-by: Veronica Silina <veronicasilina@google.com>\nAuto-Submit: Gopher Robot <gobot@golang.org>\nLUCI-TryBot-Result: Go LUCI <golang-scoped@luci-project-accounts.iam.gserviceaccount.com>\nReviewed-by: Michael Knyszek <mknyszek@google.com>\n",
+    "tree_diff": [
+      {
+        "type": "modify",
+        "old_id": "66e6565be501e507f9eb56a731a029356552dbe6",
+        "old_mode": 33188,
+        "old_path": "VERSION",
+        "new_id": "139c590eb87892e64693dc70da4ae3d0ec65793e",
+        "new_mode": 33188,
+        "new_path": "VERSION"
+      }
+    ]
+  },
+  "testdata_listing": {
+    "id": "a2badf5456ad63c739367ecb3f4b6016e93e1f88",
+    "entries": [
+      {
+        "mode": 33188,
+        "type": "blob",
+        "id": "08d3c4ef0981f332322ac51c4a893476591b0404",
+        "name": "testfp.txt"
+      }
+    ]
+  }
+}

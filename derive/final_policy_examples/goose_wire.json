@@ -1,0 +1,87 @@
+{
+  "formats": ["model", "json"],
+  "effects": {
+    "final_policy_fixture::read_first": "contextual",
+    "final_policy_fixture::read_second": "contextual",
+    "final_policy_fixture::model_hook": "contextual",
+    "final_policy_fixture::unread_value": "replayable",
+    "final_policy_fixture::trailing_value": "replayable",
+    "final_policy_fixture::complete_value": "replayable",
+    "final_policy_fixture::later_value": "replayable",
+    "final_policy_fixture::at_least_ten": "replayable",
+    "final_policy_fixture::read_third": "contextual",
+    "final_policy_fixture::read_counted": "replayable"
+  },
+  "adapters": {
+    "final_policy_fixture::counted": {
+      "serialize": "final_policy_fixture::model_hook",
+      "deserialize": "final_policy_fixture::read_counted",
+      "wire_type": "u16",
+      "fidelity": "exact"
+    }
+  },
+  "types": {
+    "final_policy_fixture::External": {
+      "variants": {"Number": {"shape": "newtype"}, "Pair": {"shape": "tuple"}}
+    },
+    "final_policy_fixture::First": {
+      "fields": {"first": {"alias": ["old_first"], "deserialize_with": "final_policy_fixture::read_first"}}
+    },
+    "final_policy_fixture::Second": {
+      "fields": {"second": {"alias": ["old_second"], "deserialize_with": "final_policy_fixture::read_second"}}
+    },
+    "final_policy_fixture::FlatClaims": {
+      "fields": {"id": {"alias": ["legacy"]}, "left": {"flatten": true}, "right": {"flatten": true}}
+    },
+    "final_policy_fixture::FlatReverse": {
+      "fields": {"id": {"alias": ["legacy"]}, "right": {"flatten": true}, "left": {"flatten": true}}
+    },
+    "final_policy_fixture::Counted": {
+      "fields": {"z": {"with": "final_policy_fixture::counted"}}
+    },
+    "final_policy_fixture::BorrowedName": {
+      "fields": {"name": {"wire": "text", "borrow": true}}
+    },
+    "final_policy_fixture::CounterLog": {
+      "derive": ["deserialize"],
+      "remote": "final_policy_fixture::Counted",
+      "constructor": "final_policy_fixture::append_counts"
+    },
+    "final_policy_fixture::ReplayUnread": {
+      "untagged": true,
+      "variants": {
+        "First": {"fields": {"value": {"deserialize_with": "final_policy_fixture::unread_value"}}},
+        "Later": {"fields": {"value": {"deserialize_with": "final_policy_fixture::later_value"}}}
+      }
+    },
+    "final_policy_fixture::ReplayTrailing": {
+      "untagged": true,
+      "variants": {
+        "First": {"fields": {"value": {"deserialize_with": "final_policy_fixture::trailing_value"}}},
+        "Later": {"fields": {"value": {"deserialize_with": "final_policy_fixture::later_value"}}}
+      }
+    },
+    "final_policy_fixture::ReplayComplete": {
+      "untagged": true,
+      "variants": {
+        "First": {"fields": {"value": {"deserialize_with": "final_policy_fixture::complete_value"}}},
+        "Later": {"fields": {"value": {"deserialize_with": "final_policy_fixture::later_value"}}}
+      }
+    },
+    "final_policy_fixture::ReplayReject": {
+      "untagged": true,
+      "variants": {
+        "AtLeastTen": {"fields": {"value": {"deserialize_with": "final_policy_fixture::at_least_ten"}}},
+        "Later": {"fields": {"value": {"deserialize_with": "final_policy_fixture::later_value"}}}
+      }
+    },
+    "final_policy_fixture::OrderedHooks": {
+      "deny_unknown_fields": true,
+      "fields": {
+        "first": {"alias": ["old_first"], "deserialize_with": "final_policy_fixture::read_first"},
+        "second": {"deserialize_with": "final_policy_fixture::read_second"},
+        "third": {"deserialize_with": "final_policy_fixture::read_third"}
+      }
+    }
+  }
+}

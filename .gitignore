@@ -1,0 +1,23 @@
+# Reproducible inputs installed by tools/bootstrap.py
+/compiler/
+/goose-v2026.4-linux-x64/
+/fixtures/JSONTestSuite/
+/fixtures/json-schema-suite/
+/fixtures/softfloat/
+.bootstrap-*/
+
+# Local environments, observations and generated codecs
+/.venv/
+/artifacts/
+__pycache__/
+*.py[cod]
+_goose_wire_generated/
+_goose_wire_validate_*
+
+# Native drivers built next to their sources
+/goose_wire/*_test
+/integrations/plod/integration_test
+/tests/exact_corpus
+/tests/half_patterns
+/tests/json_corpus
+/tests/limb_oracle

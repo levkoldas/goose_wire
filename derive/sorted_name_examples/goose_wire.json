@@ -1,0 +1,11 @@
+{
+  "formats": ["json"],
+  "effects": {"sorted_name_fixture::read_a": "contextual"},
+  "types": {
+    "sorted_name_fixture::Record": {
+      "derive": ["deserialize"],
+      "fields": {"a": {"deserialize_with": "sorted_name_fixture::read_a"}}
+    },
+    "(sorted_name_fixture::Record)[u32]": {"derive": ["deserialize"]}
+  }
+}

@@ -1,0 +1,287 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.value;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.presence;
+import goose_wire.decode;
+import goose_wire.encode;
+import goose_wire.json_format;
+import goose_wire.capture;
+import goose_wire.borrowed;
+import goose_wire.raw;
+
+fn entry_at<K, V>(entries: const goose_wire_value::Entry<K, V>[]&, wanted: i64) -> const goose_wire_value::Entry<K, V>& {
+    for &entry, index in entries { if index == wanted { return entry; } }
+    abort("missing captured fixture member");
+}
+fn parsed(input: const u8[:], document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, document, ws));
+}
+fn numbered(count: u32) -> u8[>..] {
+    var input: u8[>..] = [];
+    input.push('{');
+    for i in count { if i != 0 { input.push(','); } format(input, "\"k", i, "\":", i); }
+    input.push('}');
+    return input;
+}
+fn no_match(key: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&) -> u32 { return 0xFFFFFFFF; }
+fn packed(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::DecodeWorkspace&, count: u32, duplicate: bool, check_guard: bool) -> bool {
+    fn failure() { return false from packed; }
+    let before = ws.accounting.scratch_bytes;
+    let prefix = ws.indices.len;
+    let rows = goose_wire_generated::flat_bag(cursor, ws, failure);
+    let row_bytes = rows.len as u64 * storage_size(goose_wire_generated::FlatEntry { 0, 0, 0, 0 });
+    defer ws.accounting.scratch_bytes -= row_bytes;
+    assert(rows.len == count as i64 && ws.accounting.scratch_bytes == before + row_bytes);
+    var claims, admitted = goose_wire_presence::open(ws, count);
+    if !admitted { failure(); }
+    var bag = goose_wire_generated::FlatBag { rows, claims };
+    defer goose_wire_presence::release(bag.claims, ws);
+    let words = if count == 64 { 0 as u64 } else { 3 as u64 };
+    assert(bag.claims.words == words && bag.claims.live_words == words);
+    assert(ws.indices.len == prefix + words as i64);
+    assert(ws.accounting.scratch_bytes == before + row_bytes + words * 4);
+    assert(ws.accounting.scratch_components.duplicate_indexes == 4 + words * 4);
+    for row, ordinal in bag.rows {
+        assert(row.key_end == row.value);
+        assert(row.key_end == cursor.value.owner.tokens[row.key].next);
+        assert(row.value_end == cursor.value.owner.tokens[row.value].next);
+        assert(row.value_end == (if ordinal + 1 < bag.rows.len { bag.rows[ordinal + 1].key } else { cursor.value.owner.tokens[cursor.value.index].next }));
+    }
+    let slots = goose_wire_generated::flat_prepare(cursor, ws, bag, 1, no_match, failure);
+    defer ws.accounting.scratch_bytes -= 4;
+    assert(slots.len == 1 && slots[0] == 0xFFFFFFFF);
+    goose_wire_generated::flat_claim(bag, ws, 0, "first", failure);
+    goose_wire_generated::flat_claim(bag, ws, count - 1, "last", failure);
+    if duplicate { goose_wire_generated::flat_claim(bag, ws, 0, "duplicate", failure); abort("duplicate claim accepted"); }
+    if count == 64 { assert(bag.claims.inline_bits == 0x8000000000000001); }
+    else {
+        assert(ws.indices[bag.claims.base] == 1 && ws.indices[bag.claims.base + 1] == 0 && ws.indices[bag.claims.base + 2] == 1);
+    }
+    {
+        var trial = goose_wire_generated::flat_trial(bag, ws, failure);
+        defer goose_wire_presence::release(trial.claims, ws);
+        assert(ws.indices.len == prefix + 2 * words as i64);
+        assert(ws.accounting.scratch_bytes == before + row_bytes + 4 + 2 * words * 4);
+        if check_guard && words != 0 {
+            goose_wire_presence::release(bag.claims, ws);
+            assert(ws.error.category == goose_wire_error::Category.APIState && bag.claims.active && trial.claims.active);
+            assert(ws.indices.len == prefix + 2 * words as i64);
+            return false;
+        }
+        assert(goose_wire_generated::flat_claimed(trial, ws, 0, failure));
+        assert(goose_wire_generated::flat_claimed(trial, ws, count - 1, failure));
+        goose_wire_generated::flat_claim(trial, ws, 1, "trial", failure);
+        assert(!goose_wire_generated::flat_claimed(bag, ws, 1, failure));
+        {
+            var nested = goose_wire_generated::flat_trial(trial, ws, failure);
+            defer goose_wire_presence::release(nested.claims, ws);
+            goose_wire_generated::flat_claim(nested, ws, 2, "nested trial", failure);
+            assert(!goose_wire_generated::flat_claimed(trial, ws, 2, failure));
+            assert(!goose_wire_generated::flat_claimed(bag, ws, 2, failure));
+            var local, opened = goose_wire_presence::open(ws, 129);
+            if !opened { failure(); }
+            defer goose_wire_presence::release(local, ws);
+            let present, checked = goose_wire_presence::contains(local, ws, 0);
+            if !checked { failure(); }
+            assert(!present);
+            if !goose_wire_presence::claim(local, ws, 128, "independent child") { failure(); }
+            // Nested growth may relocate ws.indices; outer masks retain offsets.
+            assert(goose_wire_generated::flat_claimed(bag, ws, count - 1, failure));
+            assert(goose_wire_generated::flat_claimed(trial, ws, 1, failure));
+            assert(goose_wire_generated::flat_claimed(nested, ws, 2, failure));
+        }
+        assert(ws.indices.len == prefix + 2 * words as i64);
+    }
+    assert(ws.indices.len == prefix + words as i64);
+    if count == 64 { assert(bag.claims.inline_bits == 0x8000000000000001); }
+    else { assert(ws.indices[bag.claims.base] == 1 && ws.indices[bag.claims.base + 1] == 0 && ws.indices[bag.claims.base + 2] == 1); }
+    return true;
+}
+fn run_packed(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, count: u32, duplicate: bool = false, check_guard: bool = false) -> bool {
+    let saved = goose_wire_workspace::mark(ws);
+    defer assert(goose_wire_workspace::restore(ws, saved));
+    let cursor, made = goose_wire_decode::make(goose_wire_tape::root(document), ws);
+    if !made { return false; }
+    if !goose_wire_workspace::reserve_component(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, 4, 0) { return false; }
+    ws.indices.push(0xA5);
+    defer {
+        assert(ws.indices.len == saved.indices + 1 && ws.indices[saved.indices] == 0xA5);
+        ws.indices.resize(saved.indices, 0);
+        assert(goose_wire_workspace::release_component_scratch(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, 4, 0));
+    }
+    let before = ws.accounting.scratch_bytes;
+    let result = packed(cursor, ws, count, duplicate, check_guard);
+    assert(ws.accounting.scratch_bytes == before && ws.accounting.scratch_components.duplicate_indexes == 4);
+    return result;
+}
+fn boundaries_and_failures() {
+    for count in [64 as u32, 65 as u32] {
+        var document = goose_wire_tape::DocumentOwner {};
+        var parser = goose_wire_workspace::DecodeWorkspace {};
+        let input = numbered(count);
+        parsed(input, document, parser);
+        var observed = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_workspace::configure_test_failure(observed, goose_wire_model::TestFailureMode.Observe));
+        assert(run_packed(document, observed, count));
+        if observed.indices.len != 0 || observed.accounting.scratch_bytes != 0 {
+            abort(str("packed claims leaked indices=", observed.indices.len, " scratch=", observed.accounting.scratch_bytes));
+        }
+        let admissions = observed.test_failure_plan.admissions;
+        assert(admissions != 0);
+        for point in 1..(admissions + 1) {
+            var failed = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_workspace::configure_test_failure(failed, goose_wire_model::TestFailureMode.FailAt, point));
+            assert(!run_packed(document, failed, count));
+            assert(failed.test_failure_plan.fired && failed.error.category == goose_wire_error::Category.LimitExceeded);
+            assert(failed.indices.len == 0 && failed.cursors.len == 0 && failed.accounting.scratch_bytes == 0);
+            assert(failed.accounting.scratch_components.duplicate_indexes == 0);
+        }
+        for probe in 1..(observed.accounting.cancellation_probes + 1) {
+            var cancelled = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_workspace::configure_test_cancellation_probe(cancelled, probe));
+            assert(!run_packed(document, cancelled, count));
+            assert(cancelled.test_cancellation_plan.fired && cancelled.error.category == goose_wire_error::Category.Cancelled);
+            assert(cancelled.indices.len == 0 && cancelled.cursors.len == 0 && cancelled.accounting.scratch_bytes == 0);
+            assert(cancelled.accounting.scratch_components.duplicate_indexes == 0);
+        }
+        for short in [false, true] {
+            var scratch = goose_wire_workspace::DecodeWorkspace {};
+            scratch.limits.scratch_bytes = observed.accounting.peak_scratch_bytes - (if short { 1 as u64 } else { 0 as u64 });
+            assert(run_packed(document, scratch, count) == !short);
+            assert(scratch.accounting.scratch_bytes == 0 && scratch.indices.len == 0);
+            if short { assert(scratch.error.category == goose_wire_error::Category.LimitExceeded); }
+            else { assert(scratch.accounting.peak_scratch_bytes == observed.accounting.peak_scratch_bytes); }
+            var work = goose_wire_workspace::DecodeWorkspace {};
+            work.limits.work = observed.accounting.work - (if short { 1 as u64 } else { 0 as u64 });
+            assert(run_packed(document, work, count) == !short);
+            assert(work.accounting.scratch_bytes == 0 && work.indices.len == 0);
+            if short { assert(work.error.category == goose_wire_error::Category.LimitExceeded); }
+            else { assert(work.accounting.work == observed.accounting.work); }
+        }
+        var duplicate = goose_wire_workspace::DecodeWorkspace {};
+        assert(!run_packed(document, duplicate, count, true));
+        assert(duplicate.error.category == goose_wire_error::Category.DuplicateField && duplicate.accounting.scratch_bytes == 0 && duplicate.indices.len == 0);
+        var limited = goose_wire_workspace::DecodeWorkspace {};
+        limited.limits.members = count - 1;
+        assert(!run_packed(document, limited, count));
+        assert(limited.error.category == goose_wire_error::Category.LimitExceeded && limited.accounting.scratch_bytes == 0 && limited.indices.len == 0);
+        if count == 65 {
+            var guarded = goose_wire_workspace::DecodeWorkspace {};
+            assert(!run_packed(document, guarded, count, false, true));
+            assert(guarded.error.category == goose_wire_error::Category.APIState && guarded.indices.len == 0 && guarded.accounting.scratch_bytes == 0);
+        }
+    }
+}
+fn subtree_ranges() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var build = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_encode::begin(document, build, goose_wire_model::Limits {}));
+    assert(goose_wire_encode::begin_compound(document, build, goose_wire_model::MAP, true, 2, 0));
+    assert(goose_wire_encode::begin_compound(document, build, goose_wire_model::SEQUENCE, true, 2, 0));
+    assert(goose_wire_encode::boolean(document, build, true) && goose_wire_encode::boolean(document, build, false));
+    assert(goose_wire_encode::end_compound(document, build));
+    assert(goose_wire_encode::begin_compound(document, build, goose_wire_model::MAP, true, 1, 0));
+    assert(goose_wire_encode::text(document, build, "leaf"));
+    assert(goose_wire_encode::begin_compound(document, build, goose_wire_model::SEQUENCE, true, 2, 0));
+    assert(goose_wire_encode::boolean(document, build, false) && goose_wire_encode::boolean(document, build, true));
+    assert(goose_wire_encode::end_compound(document, build) && goose_wire_encode::end_compound(document, build));
+    assert(goose_wire_encode::text(document, build, "tail") && goose_wire_encode::boolean(document, build, true));
+    assert(goose_wire_encode::end_compound(document, build) && goose_wire_encode::finish(document, build));
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let saved = goose_wire_workspace::mark(ws);
+    defer assert(goose_wire_workspace::restore(ws, saved));
+    let cursor, made = goose_wire_decode::make(goose_wire_tape::root(document), ws); assert(made);
+    fn failure() { abort(ws.error.detail); }
+    let rows = goose_wire_generated::flat_bag(cursor, ws, failure);
+    defer ws.accounting.scratch_bytes -= rows.len as u64 * storage_size(goose_wire_generated::FlatEntry { 0, 0, 0, 0 });
+    assert(rows.len == 2);
+    assert(rows[0].key == 1 && rows[0].key_end == 4 && rows[0].value == 4 && rows[0].value_end == 9);
+    assert(rows[1].key == 9 && rows[1].key_end == 10 && rows[1].value == 10 && rows[1].value_end == 11);
+    assert(document.tokens[rows[0].key].kind == goose_wire_model::SEQUENCE && document.tokens[rows[0].value].kind == goose_wire_model::MAP);
+}
+fn generated_consumers() {
+    var document = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    parsed("{\"id\":1,\"kind\":\"item\",\"payload\":\"p\",\"known\":\"v\",\"z\":\"q\"}", document, parser);
+    match decode_Shared(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.id == 1 && result.value.detail.known.bytes == "v");
+            match result.value.event { Item item => assert(item.payload.bytes == "p"), _ => abort("wrong enum") }
+            assert(result.value.left.entries.len == 4 && result.value.right.entries.len == 4);
+            for &entry, ordinal in result.value.left.entries {
+                assert(entry.key.bytes == (if ordinal == 0 { "kind" } else if ordinal == 1 { "payload" } else if ordinal == 2 { "known" } else { "z" }));
+                let other: const goose_wire_value::Entry<goose_wire_model::Text, goose_wire_model::Text>& = entry_at(result.value.right.entries, ordinal);
+                assert(entry.key.bytes == other.key.bytes && entry.value.bytes == other.value.bytes);
+            }
+        }
+    }
+    assert(ws.indices.len == 0 && ws.accounting.scratch_bytes == 0);
+    assert(goose_wire_workspace::reset(ws));
+    match decode_Captured(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => assert(result.value.extras.entries.len == 1 && entry_at(result.value.extras.entries, 0).key.bytes == "z")
+    }
+    assert(ws.accounting.scratch_bytes == 0 && ws.indices.len == 0);
+    let expected: goose_wire_error::Category[6] = [goose_wire_error::Category.TypeMismatch, goose_wire_error::Category.MissingField, goose_wire_error::Category.MissingField, goose_wire_error::Category.DuplicateField, goose_wire_error::Category.DuplicateField, goose_wire_error::Category.UnknownVariant];
+    for input, ordinal in ["{\"id\":1,\"kind\":7,\"payload\":\"p\",\"known\":\"v\"}",
+                  "{\"id\":1,\"payload\":\"p\",\"known\":\"v\"}",
+                  "{\"id\":1,\"kind\":\"item\",\"known\":\"v\"}",
+                  "{\"id\":1,\"legacyId\":2,\"kind\":\"item\",\"payload\":\"p\",\"known\":\"v\"}",
+                  "{\"id\":1,\"kind\":\"item\",\"payload\":\"p\",\"known\":\"v\",\"legacyKnown\":\"w\"}",
+                  "{\"id\":1,\"kind\":\"wrong\",\"payload\":\"p\",\"known\":\"v\"}"] {
+        parsed(input, document, parser); assert(goose_wire_workspace::reset(ws));
+        match decode_Shared(goose_wire_tape::root(document), ws) {
+            Error failed => assert(failed.error.category == expected[ordinal]),
+            Value result => abort("wrong, missing or aliased duplicate member accepted")
+        }
+        assert(ws.indices.len == 0 && ws.cursors.len == 0 && ws.accounting.scratch_bytes == 0);
+    }
+    let borrowed_input = "{\"id\":1,\"known\":\"v\",\"\\u007a\":{\"nested\":[true,false]}}";
+    parsed(borrowed_input, document, parser); assert(goose_wire_workspace::reset(ws));
+    var lease = goose_wire_raw::InputLease { bytes: borrowed_input, identity: 91 };
+    var owner = goose_wire_borrowed::RetainedTextOwner {};
+    match decode_Borrowed(goose_wire_tape::root(document), lease, owner, ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => {
+            assert(result.value.id == 1 && result.value.detail.known.bytes == "v" && result.value.extras.entries.len == 1);
+            let key, ok = goose_wire_capture::key(entry_at(result.value.extras.entries, 0), ws);
+            assert(ok && key == "z");
+            assert(entry_at(result.value.extras.entries, 0).value.tokens.len == 5);
+        }
+    }
+    assert(ws.accounting.scratch_bytes == 0 && ws.indices.len == 0);
+}
+fn nested_generated_masks() {
+    var input: u8[>..] = [];
+    input.append("{\"id\":1,\"known\":\"outer\",\"child\":{\"code\":2,\"known\":\"inner\"");
+    for i in 63 { format(input, ",\"inner", i, "\":\"x\""); }
+    input.push('}');
+    for i in 62 { format(input, ",\"outer", i, "\":\"x\""); }
+    input.push('}');
+    var document = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    parsed(input, document, parser);
+    assert(document.tokens[0].c == 65);
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    match decode_Nested(goose_wire_tape::root(document), ws) {
+        Error failed => abort(failed.error.detail),
+        Value result => assert(result.value.id == 1 && result.value.child.code == 2 && result.value.detail.known.bytes == "outer" && result.value.child.detail.known.bytes == "inner")
+    }
+    assert(ws.accounting.peak_components.duplicate_indexes >= 24);
+    assert(ws.indices.len == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.scratch_components.duplicate_indexes == 0);
+}
+fn main() {
+    boundaries_and_failures();
+    subtree_ranges();
+    generated_consumers();
+    nested_generated_masks();
+    print("native flat claim boundaries, ranges, isolation and cleanup passed\n");
+}

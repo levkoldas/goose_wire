@@ -1,0 +1,221 @@
+import std;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.json_format;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.postcard;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import .models;
+import .codecs;
+
+fn injectivity_proofs() {
+    assert(composition_fixture::display_calls == 0 && composition_fixture::parse_calls == 0);
+    for direction in [goose_wire_schema::Direction.Serialization, goose_wire_schema::Direction.Deserialization] {
+        for context_index in goose_wire_descriptor::MAPPING_CONTEXT_COUNT {
+            let context = goose_wire_descriptor::mapping_context(context_index);
+            var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::describe(graph, options, direction, ws, context));
+            let expected = if context.format == goose_wire_model::Format.Model || context.format == goose_wire_model::Format.Postcard {
+                goose_wire_model::Injectivity.Proven
+            } else { goose_wire_model::Injectivity.Noninjective };
+            assert(graph.types[descriptor_Pair()].injectivity == goose_wire_model::Injectivity.Proven);
+            assert(graph.types[descriptor_Nullable()].injectivity == expected);
+            assert(graph.types[descriptor_NullableWrapper()].injectivity == expected);
+            assert(graph.types[descriptor_CustomNullable()].injectivity == goose_wire_model::Injectivity.Unknown);
+            let record = graph.types[descriptor_Record()];
+            var custom = false; var compact = false;
+            for offset in record.field_count {
+                let field = graph.fields[record.field_start + offset];
+                if goose_wire_descriptor::name(graph, field.name_offset, field.name_length) == "label" {
+                    assert(graph.types[field.type_id].injectivity == goose_wire_model::Injectivity.Unknown);
+                    custom = true;
+                }
+                if goose_wire_descriptor::name(graph, field.name_offset, field.name_length) == "compact" {
+                    let bytes = graph.types[field.type_id];
+                    assert(bytes.kind == goose_wire_model::BYTES && bytes.min_length == 0 && bytes.max_length == 255);
+                    compact = true;
+                }
+            }
+            assert(custom && compact);
+        }
+    }
+    assert(composition_fixture::display_calls == 0 && composition_fixture::parse_calls == 0);
+}
+fn nullable_document(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, present: bool) {
+    let result = decode_Nullable(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result {
+        Value item => match item.value.value {
+            None => assert(!present),
+            Some payload => {
+                assert(present);
+                match payload.value { None => {}, Some inner => abort("nested nullable value changed") }
+            }
+        },
+        Error item => abort(item.error.detail)
+    }
+}
+fn nullable_decoded(input: const u8[:]) {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(input, doc, ws));
+    nullable_document(doc, ws, false);
+}
+fn nullable_binary_decoded(input: const u8[:], context: goose_wire_descriptor::MappingContext, present: bool) {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    if context.format == goose_wire_model::Format.CBOR { assert(goose_wire_cbor::parse_document(input, doc, ws, goose_wire_model::Limits {})); }
+    else if context.format == goose_wire_model::Format.MessagePack {
+        assert(goose_wire_msgpack::parse_document(input, doc, ws, goose_wire_msgpack::Options { named_structs: context.profile == goose_wire_descriptor::MESSAGEPACK_NAMED }));
+    } else {
+        assert(context.format == goose_wire_model::Format.Postcard);
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, context));
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_postcard::decode_exact(input, graph, descriptor_Nullable(), doc, ws, goose_wire_model::Limits {}));
+    }
+    nullable_document(doc, ws, present);
+}
+fn nullable_binary<P>(absent: composition_fixture::Nullable&, present_empty: composition_fixture::Nullable&, profile: P, context: goose_wire_descriptor::MappingContext) {
+    var left = goose_wire_direct_binary::Encoder<P> { profile: profile }; var right = goose_wire_direct_binary::Encoder<P> { profile: profile };
+    var left_ws = goose_wire_workspace::DecodeWorkspace {}; var right_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(absent, left, left_ws, goose_wire_model::Limits {}));
+    assert(goose_wire_generated::encode(present_empty, right, right_ws, goose_wire_model::Limits {}));
+    let distinct = context.format == goose_wire_model::Format.Postcard;
+    assert((left.output != right.output) == distinct && left_ws.tokens.len == 0 && right_ws.tokens.len == 0);
+    nullable_binary_decoded(left.output, context, false);
+    nullable_binary_decoded(right.output, context, distinct);
+}
+fn nullable_model(absent: composition_fixture::Nullable&, present_empty: composition_fixture::Nullable&, context: goose_wire_descriptor::MappingContext) {
+    assert(context.format == goose_wire_model::Format.Model);
+    var left = goose_wire_tape::DocumentOwner { model_human_readable: context.model_human_readable };
+    var right = goose_wire_tape::DocumentOwner { model_human_readable: context.model_human_readable };
+    var left_ws = goose_wire_workspace::DecodeWorkspace {}; var right_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(absent, left, left_ws, goose_wire_model::Limits {}));
+    assert(goose_wire_generated::encode(present_empty, right, right_ws, goose_wire_model::Limits {}));
+    assert(left.tokens.len != right.tokens.len);
+    nullable_document(left, left_ws, false);
+    nullable_document(right, right_ws, true);
+}
+fn nullable_wire_collision() {
+    let absent = composition_fixture::Nullable {
+        value: goose_wire_model::Option<goose_wire_model::Option<u16>>.None
+    };
+    let present_empty = composition_fixture::Nullable {
+        value: goose_wire_model::Option<goose_wire_model::Option<u16>>.Some { value: goose_wire_model::Option<u16>.None }
+    };
+    match absent.value { None => {}, Some payload => abort("absent fixture is not None") }
+    match present_empty.value {
+        Some payload => match payload.value { None => {}, Some inner => abort("present fixture is not Some(None)") },
+        None => abort("present fixture is not Some(None)")
+    }
+    var left = goose_wire_direct_json::Encoder {}; var right = goose_wire_direct_json::Encoder {};
+    var left_ws = goose_wire_workspace::DecodeWorkspace {}; var right_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(absent, left, left_ws, goose_wire_model::Limits {}));
+    assert(goose_wire_generated::encode(present_empty, right, right_ws, goose_wire_model::Limits {}));
+    assert(left.output == "{\"value\":null}" && right.output == left.output);
+    nullable_decoded(left.output);
+    nullable_decoded(right.output);
+    for context_index in goose_wire_descriptor::MAPPING_CONTEXT_COUNT {
+        let context = goose_wire_descriptor::mapping_context(context_index);
+        if context.format == goose_wire_model::Format.CBOR { nullable_binary(absent, present_empty, goose_wire_direct_binary::CBOR {}, context); }
+        else if context.format == goose_wire_model::Format.MessagePack {
+            nullable_binary(absent, present_empty, goose_wire_direct_binary::MessagePack { named_structs: context.profile == goose_wire_descriptor::MESSAGEPACK_NAMED }, context);
+        } else if context.format == goose_wire_model::Format.Postcard { nullable_binary(absent, present_empty, goose_wire_direct_binary::Postcard {}, context); }
+        else if context.format == goose_wire_model::Format.Model { nullable_model(absent, present_empty, context); }
+    }
+}
+
+fn check(value: composition_fixture::Record&) {
+    let expected_numbers: u64[2] = [0, 18446744073709551615];
+    assert(value.numbers == expected_numbers);
+    match value.optional_bytes { Some &payload => assert(payload.value.bytes == "f"), None => abort("missing bytes") }
+    assert(value.dictionary.entries.len == 1 && value.dictionary.entries[0].key == 12);
+    match value.dictionary.entries[0].value { Some payload => assert(payload.value == 255), None => abort("missing map value") }
+    assert(value.pair.number == 23 && value.pair.flag);
+    match value.tagged { Some payload => assert(payload.value == 11), None => abort("missing tagged option") }
+    match value.tagged_nullable {
+        Some payload => match payload.value { None => {}, Some inner => abort("tagged nullable payload changed") },
+        None => abort("tagged Some(None) collapsed to None")
+    }
+    assert(value.state == composition_fixture::State.Ready && value.strict_state == composition_fixture::State.Busy);
+    let expected_fork: u8[2] = [251, 255];
+    let expected_hexadecimal: u8[2] = [171, 205];
+    assert(value.fork.bytes == expected_fork && value.hexadecimal == expected_hexadecimal);
+    assert(value.checked == 255 && value.label.number == 42);
+    let expected_raw: u8[2] = [1, 2];
+    let expected_explicit_bytes: u8[2] = [3, 4];
+    let expected_compact: u8[2] = [5, 6];
+    assert(value.raw == expected_raw && value.explicit_bytes == expected_explicit_bytes);
+    assert(value.compact == expected_compact);
+}
+fn field_kind(doc: goose_wire_tape::DocumentOwner&, key: const u8[:]) -> u8 {
+    var at: u32 = 1;
+    while at < doc.tokens[0].next {
+        let token = doc.tokens[at]; let value = token.next;
+        if token.kind == goose_wire_model::TEXT && doc.bytes[(token.a as i64)..((token.a + token.b) as i64)] == key { return doc.tokens[value].kind; }
+        at = doc.tokens[value].next;
+    }
+    abort("field missing");
+}
+fn binary_roundtrip<P>(value: composition_fixture::Record&, profile: P, format: goose_wire_model::Format) {
+    var encoder = goose_wire_direct_binary::Encoder<P> { profile: profile }; var ws = goose_wire_workspace::DecodeWorkspace {};
+    let before = composition_fixture::display_calls;
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(composition_fixture::display_calls == before + 1 && ws.tokens.len == 0);
+    var doc = goose_wire_tape::DocumentOwner {}; assert(goose_wire_workspace::reset(ws));
+    if format == goose_wire_model::Format.CBOR { assert(goose_wire_cbor::parse_document(encoder.output, doc, ws, goose_wire_model::Limits {})); }
+    else if format == goose_wire_model::Format.MessagePack { assert(goose_wire_msgpack::parse_document(encoder.output, doc, ws, goose_wire_msgpack::Options {})); }
+    else {
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { format: goose_wire_model::Format.Postcard, profile: goose_wire_descriptor::POSTCARD_STANDARD }));
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_postcard::decode_exact(encoder.output, graph, descriptor_Record(), doc, ws, goose_wire_model::Limits {}));
+    }
+    if format != goose_wire_model::Format.Postcard {
+        assert(field_kind(doc, "fork") == goose_wire_model::BYTES);
+        assert(field_kind(doc, "raw") == goose_wire_model::SEQUENCE);
+        assert(field_kind(doc, "explicit_bytes") == goose_wire_model::BYTES);
+    }
+    let decoded = decode_Record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match decoded { Value &item => check(item.value), Error &item => abort(item.error.detail) }
+}
+fn failure(text: const u8[:], category: goose_wire_error::Category) {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(text, doc, ws));
+    let decoded = decode_Record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match decoded { Error &item => assert(item.error.category == category), Value &item => abort("invalid composed input published a value") }
+}
+fn success(text: const u8[:], fallback: bool = false, none: bool = false) {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(text, doc, ws));
+    let decoded = decode_Record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match decoded {
+        Value &item => {
+            if fallback { assert(item.value.state == composition_fixture::State.Other); return; }
+            if none { match item.value.tagged { None => {}, Some payload => abort("tagged none decoded as Some") } return; }
+            check(item.value);
+            assert(composition_fixture::parse_calls == 1);
+            var path_encoder = goose_wire_direct_json::Encoder {}; var path_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(!goose_wire_generated::encode(item.value, path_encoder, path_ws, goose_wire_model::Limits { numeric_bytes: 1 }));
+            assert(path_ws.error.category == goose_wire_error::Category.LimitExceeded);
+            assert(path_ws.error.path.len == 2 && path_ws.path.len == 0);
+            assert(path_ws.error.path[0].kind == goose_wire_error::SegmentKind.Field && path_ws.error.path[0].excerpt == "numbers");
+            assert(path_ws.error.path[1].kind == goose_wire_error::SegmentKind.Index && path_ws.error.path[1].id == 1);
+            let owned_error = copy(path_ws.error);
+            assert(goose_wire_workspace::reset(path_ws));
+            assert(owned_error.path[0].excerpt == "numbers" && owned_error.path[1].id == 1);
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == text && composition_fixture::display_calls == 1 && encode_ws.tokens.len == 0);
+            binary_roundtrip(item.value, goose_wire_direct_binary::CBOR {}, goose_wire_model::Format.CBOR);
+            binary_roundtrip(item.value, goose_wire_direct_binary::MessagePack {}, goose_wire_model::Format.MessagePack);
+            binary_roundtrip(item.value, goose_wire_direct_binary::Postcard {}, goose_wire_model::Format.Postcard);
+        },
+        Error &item => abort(item.error.detail)
+    }
+}

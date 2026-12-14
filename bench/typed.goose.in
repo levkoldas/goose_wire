@@ -1,0 +1,348 @@
+import std;
+import os;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.json_format;
+import goose_wire.tape;
+import goose_wire.decode;
+import goose_wire.api;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.raw;
+import goose_wire.borrowed;
+import .models;
+import .codecs;
+
+extern fn bulk_copy_bytes() -> u64 = "gs_bulk_copy_bytes";
+extern fn bulk_move_bytes() -> u64 = "gs_bulk_move_bytes";
+extern fn memory_snapshot(out: u8[>..]&) = "gs_memory_snapshot_json";
+
+fn observe_components(peak: goose_wire_model::ComponentBytes&, current: const goose_wire_model::ComponentBytes&) {
+    peak.byte_spool = max(peak.byte_spool, current.byte_spool);
+    peak.decoded_text = max(peak.decoded_text, current.decoded_text);
+    peak.duplicate_indexes = max(peak.duplicate_indexes, current.duplicate_indexes);
+    peak.normalization_metadata = max(peak.normalization_metadata, current.normalization_metadata);
+}
+fn emit_components(out: u8[>..]&, name: const u8[:], peak: const goose_wire_model::ComponentBytes&) {
+    format(out, ",\"", name, "\":{\"byte_spool\":", peak.byte_spool,
+        ",\"decoded_text\":", peak.decoded_text, ",\"duplicate_indexes\":", peak.duplicate_indexes,
+        ",\"normalization_metadata\":", peak.normalization_metadata, "}");
+}
+
+struct Sample {
+    elapsed: i64 = 0,
+    checksum: u64 = 0,
+    typed_logical_bytes: u64 = 0,
+    parse_result_peak: u64 = 0,
+    codec_result_peak: u64 = 0,
+    codec_scratch_peak: u64 = 0,
+    parser_tokens: u64 = 0,
+    writer_tokens: u64 = 0,
+    output_bytes: u64 = 0,
+    document_bytes: u64 = 0,
+    parse_scratch_peak: u64 = 0,
+    writer_scratch_peak: u64 = 0,
+    writer_result_peak: u64 = 0,
+    parse_work: u64 = 0,
+    codec_work: u64 = 0,
+    writer_work: u64 = 0,
+    parse_key_work: u64 = 0,
+    codec_key_work: u64 = 0,
+    writer_key_work: u64 = 0,
+    timed_work: u64 = 0,
+    document_token_bytes: u64 = 0,
+    document_span_bytes: u64 = 0,
+    document_annotation_bytes: u64 = 0,
+    parse_workspace_bytes: u64 = 0,
+    codec_workspace_bytes: u64 = 0,
+    timed_bulk_copy_bytes: u64 = 0,
+    timed_bulk_move_bytes: u64 = 0,
+    parse_components: goose_wire_model::ComponentBytes = goose_wire_model::ComponentBytes {},
+    codec_components: goose_wire_model::ComponentBytes = goose_wire_model::ComponentBytes {},
+    writer_components: goose_wire_model::ComponentBytes = goose_wire_model::ComponentBytes {},
+    parse_peak_tokens: u64 = 0,
+    codec_peak_tokens: u64 = 0,
+    writer_peak_tokens: u64 = 0,
+    retained_text_live_bytes: u64 = 0,
+    retained_text_extent_bytes: u64 = 0,
+    borrowed_source_lease_bytes: u64 = 0,
+    retained_document_logical: u64 = 0
+}
+fn observe_bulk_copies(sample: Sample&, copy_start: u64, move_start: u64) {
+    let copied = bulk_copy_bytes() - copy_start;
+    let moved = bulk_move_bytes() - move_start;
+    sample.timed_bulk_copy_bytes += copied;
+    sample.timed_bulk_move_bytes += moved;
+}
+fn document_logical_bytes(document: goose_wire_tape::DocumentOwner&) -> u64 {
+    return bytes_of(document.tokens).len as u64 + document.bytes.len as u64 +
+        bytes_of(document.spans).len as u64 + bytes_of(document.annotations).len as u64;
+}
+fn workspace_logical_bytes(ws: goose_wire_workspace::DecodeWorkspace&) -> u64 {
+    return bytes_of(ws.tokens).len as u64 + ws.bytes.len as u64 +
+        bytes_of(ws.frames).len as u64 + bytes_of(ws.slots).len as u64 +
+        bytes_of(ws.indices).len as u64 + bytes_of(ws.path).len as u64 +
+        bytes_of(ws.cursors).len as u64 + bytes_of(ws.numeric_numerator).len as u64 +
+        bytes_of(ws.numeric_denominator).len as u64 + bytes_of(ws.numeric_comparison).len as u64;
+}
+fn observe_operation(sample: Sample&, document: goose_wire_tape::DocumentOwner&,
+        parsews: goose_wire_workspace::DecodeWorkspace&, codecws: goose_wire_workspace::DecodeWorkspace&,
+        writews: goose_wire_workspace::DecodeWorkspace&, operation: const u8[:]) {
+    observe_components(sample.parse_components, parsews.accounting.peak_components);
+    observe_components(sample.codec_components, codecws.accounting.peak_components);
+    observe_components(sample.writer_components, writews.accounting.peak_components);
+    sample.parse_result_peak = max(sample.parse_result_peak, parsews.accounting.peak_result_bytes);
+    sample.parse_scratch_peak = max(sample.parse_scratch_peak, parsews.accounting.peak_scratch_bytes);
+    sample.codec_result_peak = max(sample.codec_result_peak, codecws.accounting.peak_result_bytes);
+    sample.codec_scratch_peak = max(sample.codec_scratch_peak, codecws.accounting.peak_scratch_bytes);
+    sample.writer_result_peak = max(sample.writer_result_peak, writews.accounting.peak_result_bytes);
+    sample.writer_scratch_peak = max(sample.writer_scratch_peak, writews.accounting.peak_scratch_bytes);
+    sample.parse_work = max(sample.parse_work, parsews.accounting.work);
+    sample.codec_work = max(sample.codec_work, codecws.accounting.work);
+    sample.writer_work = max(sample.writer_work, writews.accounting.work);
+    sample.parse_key_work = max(sample.parse_key_work, parsews.accounting.key_work);
+    sample.codec_key_work = max(sample.codec_key_work, codecws.accounting.key_work);
+    sample.writer_key_work = max(sample.writer_key_work, writews.accounting.key_work);
+    let work = if operation == "typed-encode" { writews.accounting.work }
+        else if operation == "matcher" { codecws.accounting.work }
+        else { parsews.accounting.work + codecws.accounting.work + writews.accounting.work };
+    sample.timed_work = max(sample.timed_work, work);
+    sample.parser_tokens = max(sample.parser_tokens, parsews.accounting.tokens);
+    sample.writer_tokens = max(sample.writer_tokens, writews.accounting.model_tokens);
+    sample.parse_peak_tokens = max(sample.parse_peak_tokens, parsews.accounting.peak_tokens);
+    sample.codec_peak_tokens = max(sample.codec_peak_tokens, codecws.accounting.peak_tokens);
+    sample.writer_peak_tokens = max(sample.writer_peak_tokens, writews.accounting.peak_tokens);
+    sample.document_bytes = max(sample.document_bytes, document.bytes.len as u64);
+    sample.document_token_bytes = max(sample.document_token_bytes, bytes_of(document.tokens).len as u64);
+    sample.document_span_bytes = max(sample.document_span_bytes, bytes_of(document.spans).len as u64);
+    sample.document_annotation_bytes = max(sample.document_annotation_bytes, bytes_of(document.annotations).len as u64);
+    sample.retained_document_logical = max(sample.retained_document_logical, document_logical_bytes(document));
+    sample.parse_workspace_bytes = max(sample.parse_workspace_bytes, workspace_logical_bytes(parsews));
+    sample.codec_workspace_bytes = max(sample.codec_workspace_bytes, workspace_logical_bytes(codecws));
+}
+fn argument(index: i64) -> u8[>..] { var text: u8[>..] = []; arg(index, text); return text; }
+fn wire_format(name: const u8[:]) -> goose_wire_model::Format {
+    if name == "json" { return goose_wire_model::Format.JSON; }
+    if name == "cbor" { return goose_wire_model::Format.CBOR; }
+    if name == "msgpack" { return goose_wire_model::Format.MessagePack; }
+    assert(name == "postcard"); return goose_wire_model::Format.Postcard;
+}
+// Manually authored alternative: one map walk, linear exact name matching,
+// bitset presence tracking, the same parser/number/text backend primitives.
+fn hand_fields<Failure>(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&,
+                       names: const u8[:][:], alias_first: bool) -> u32[>..] {
+    let token, ok = goose_wire_tape::read(value, ws);
+    if !ok { Failure(); }
+    if token.kind != goose_wire_model::MAP && token.kind != goose_wire_model::STRUCT {
+        goose_wire_decode::mismatch(ws, goose_wire_model::MAP, token.kind); Failure();
+    }
+    assert(names.len <= 128);
+    if !goose_wire_workspace::reserve(ws, names.len as u64 * 4, 0) { Failure(); }
+    var slots: u32[>..] = [];
+    slots.resize(names.len, 0xFFFFFFFF);
+    var seen: u64[2] = [0, 0];
+    var at = value.index + 1;
+    while at < token.next {
+        let key = goose_wire_tape::ValueRef { value.owner, value.epoch, at };
+        let name, named = goose_wire_tape::bytes(key, ws);
+        if !named { Failure(); }
+        let child = value.owner.tokens[at].next;
+        for expected, index in names {
+            if !goose_wire_workspace::work(ws, min(name.len, expected.len) as u64 + 1, 0) { Failure(); }
+            if name == expected || (alias_first && index == 0 && name == "alias_000") {
+                let mask = 1 as u64 << (index % 64);
+                if (seen[index / 64] & mask) != 0 {
+                    goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, name); Failure();
+                }
+                seen[index / 64] |= mask;
+                slots[index] = child;
+                break;
+            }
+        }
+        at = value.owner.tokens[child].next;
+    }
+    for index in names.len {
+        if slots[index] == 0xFFFFFFFF {
+            goose_wire_workspace::fail(ws, goose_wire_error::Category.MissingField, 0, names[index]); Failure();
+        }
+    }
+    return slots;
+}
+fn hand_unsigned<Failure>(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&) -> u64 {
+    let cursor, made = goose_wire_decode::make(value, ws);
+    if !made { Failure(); }
+    let result, accepted = goose_wire_decode::unsigned(cursor, ws, 64);
+    if !accepted { Failure(); }
+    if !goose_wire_workspace::reserve_result(ws, storage_size(result), 0) { Failure(); }
+    return result;
+}
+fn hand_text<Failure>(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&) -> const u8[:] {
+    let cursor, made = goose_wire_decode::make(value, ws);
+    if !made { Failure(); }
+    let result, accepted = goose_wire_decode::text(cursor, ws);
+    if !accepted { Failure(); }
+    return result;
+}
+fn hand_owned_text<Failure>(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&) -> u8[>..] {
+    let source = hand_text(value, ws, Failure);
+    let empty: u8[] = [];
+    if !goose_wire_workspace::reserve_result(ws, source.len as u64 + storage_size(empty), 0) ||
+       !goose_wire_workspace::work(ws, source.len as u64, 0) { Failure(); }
+    var result: u8[>..] = [];
+    result.append(source);
+    return result;
+}
+fn hand_borrowed_text<Failure>(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&,
+        borrowing: const goose_wire_borrowed::Context&) -> goose_wire_borrowed::NativeView {
+    let cursor, made = goose_wire_decode::make(value, ws, borrowing);
+    if !made { Failure(); }
+    let native, accepted = goose_wire_borrowed::decode_span(cursor, ws, goose_wire_model::TEXT, borrowing);
+    if !accepted { Failure(); }
+    if !goose_wire_workspace::reserve_result(ws, storage_size(native), 0) { Failure(); }
+    return native;
+}
+fn matcher(root_name: const u8[:], input: const u8[:], document: goose_wire_tape::DocumentOwner&,
+           parsews: goose_wire_workspace::DecodeWorkspace&, codecws: goose_wire_workspace::DecodeWorkspace&,
+           writews: goose_wire_workspace::DecodeWorkspace&, sample: Sample&, latencies: i64[>..]&) {
+@@MATCHERS@@
+    abort("matcher root must be wide");
+}
+@@HANDWRITTEN@@
+fn execute(root_name: const u8[:], operation: const u8[:], source_format: goose_wire_model::Format,
+           lease: goose_wire_raw::InputLease&, document: goose_wire_tape::DocumentOwner&,
+           parsews: goose_wire_workspace::DecodeWorkspace&, codecws: goose_wire_workspace::DecodeWorkspace&,
+           writews: goose_wire_workspace::DecodeWorkspace&, graph: goose_wire_descriptor::DescriptorGraph&,
+           output: u8[>..<]&, sample: Sample&, latencies: i64[>..]&) {
+    let input = lease.bytes;
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    if operation == "matcher" {
+        matcher(root_name, input, document, parsews, codecws, writews, sample, latencies);
+        return;
+    }
+    let copy_start = bulk_copy_bytes();
+    let move_start = bulk_move_bytes();
+    let start = clock_ns();
+@@DISPATCH@@
+    abort("unknown benchmark root");
+}
+fn main() {
+    assert(arg_count() == 10);
+    let root_name = argument(1);
+    let operation = argument(2);
+    let temperature = argument(3);
+    let source_format = wire_format(argument(4));
+    let input_path = argument(5);
+    let iterations = argument(6);
+    let output_path = argument(7);
+    let prime_path = argument(8);
+    let sample_id = argument(9);
+    let count, valid = parse_int(iterations);
+    assert(valid && count > 0 && sample_id.len > 0);
+    assert(operation == "generated" || operation == "handwritten" || operation == "typed-encode" || operation == "typed-transform" || operation == "matcher" || operation == "dynamic-document");
+    assert(temperature == "cold" || temperature == "reused" || temperature == "reused-after-large");
+    var input: u8[>..] = [];
+    assert(read_file(input_path, input));
+    var lease = goose_wire_raw::InputLease { input, goose_wire_model::issue_identity() };
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var schema_options = goose_wire_schema::Options {};
+    var setupws = goose_wire_workspace::DecodeWorkspace {};
+    let profile = if source_format == goose_wire_model::Format.JSON { goose_wire_descriptor::JSON_NORMAL }
+        else if source_format == goose_wire_model::Format.CBOR { goose_wire_descriptor::CBOR_NORMAL }
+        else if source_format == goose_wire_model::Format.MessagePack { goose_wire_descriptor::MESSAGEPACK_NAMED }
+        else { goose_wire_descriptor::POSTCARD_STANDARD };
+    assert(goose_wire_generated::describe(graph, schema_options, goose_wire_schema::Direction.Deserialization, setupws,
+        goose_wire_descriptor::MappingContext { source_format, profile }));
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var writews = goose_wire_workspace::DecodeWorkspace {};
+    var output: u8[>..<] = [];
+    var sample = Sample {};
+    var latencies: i64[>..] = [];
+    var warmup = Sample {};
+    if temperature != "cold" {
+        var warmup_times: i64[>..] = [];
+        if temperature == "reused-after-large" {
+            var prime: u8[>..] = [];
+            assert(read_file(prime_path, prime));
+            var prime_lease = goose_wire_raw::InputLease { prime, goose_wire_model::issue_identity() };
+            execute(root_name, operation, source_format, prime_lease, document, parsews, codecws, writews, graph, output, warmup, warmup_times);
+        } else {
+            execute(root_name, operation, source_format, lease, document, parsews, codecws, writews, graph, output, warmup, warmup_times);
+        }
+        assert(goose_wire_tape::reset(document, parsews));
+        assert(goose_wire_workspace::reset(parsews) && goose_wire_workspace::reset(codecws) && goose_wire_workspace::reset(writews));
+        output.resize(0, 0);
+    }
+    for i in count {
+        if temperature == "cold" {
+            var fresh_doc = goose_wire_tape::DocumentOwner {};
+            var fresh_parse = goose_wire_workspace::DecodeWorkspace {};
+            var fresh_codec = goose_wire_workspace::DecodeWorkspace {};
+            var fresh_write = goose_wire_workspace::DecodeWorkspace {};
+            var fresh_output: u8[>..<] = [];
+            execute(root_name, operation, source_format, lease, fresh_doc, fresh_parse, fresh_codec, fresh_write, graph, fresh_output, sample, latencies);
+            if i == count - 1 { output.append(fresh_output); }
+        } else {
+            execute(root_name, operation, source_format, lease, document, parsews, codecws, writews, graph, output, sample, latencies);
+            assert(goose_wire_tape::reset(document, parsews));
+            assert(goose_wire_workspace::reset(parsews) && goose_wire_workspace::reset(codecws) && goose_wire_workspace::reset(writews));
+            if i != count - 1 { output.resize(0, 0); }
+        }
+    }
+    assert(write_file(output_path, output));
+    output.resize(0, 0);
+    assert(goose_wire_tape::reset(document, parsews));
+    assert(goose_wire_workspace::reset(parsews) && goose_wire_workspace::reset(codecws) && goose_wire_workspace::reset(writews));
+    var memory_after_cleanup: u8[>..] = [];
+    memory_snapshot(memory_after_cleanup);
+    var protocol: u8[>..] = [];
+    format(protocol, "{\"native_ns\":", sample.elapsed, ",\"iterations\":", count,
+        ",\"source_bytes\":", input.len, ",\"checksum\":", sample.checksum,
+        ",\"typed_result_logical_bytes\":", sample.typed_logical_bytes,
+        ",\"parse_result_peak_logical_bytes\":", sample.parse_result_peak,
+        ",\"codec_result_peak_logical_bytes\":", sample.codec_result_peak,
+        ",\"parse_scratch_peak_logical_bytes\":", sample.parse_scratch_peak,
+        ",\"writer_scratch_peak_logical_bytes\":", sample.writer_scratch_peak,
+        ",\"writer_result_peak_logical_bytes\":", sample.writer_result_peak,
+        ",\"parse_work_units_max\":", sample.parse_work,
+        ",\"codec_work_units_max\":", sample.codec_work,
+        ",\"writer_work_units_max\":", sample.writer_work,
+        ",\"parse_key_work_units_max\":", sample.parse_key_work,
+        ",\"codec_key_work_units_max\":", sample.codec_key_work,
+        ",\"writer_key_work_units_max\":", sample.writer_key_work,
+        ",\"timed_work_units_max\":", sample.timed_work,
+        ",\"codec_scratch_peak_logical_bytes\":", sample.codec_scratch_peak,
+        ",\"parser_wire_tokens\":", sample.parser_tokens,
+        ",\"writer_model_tokens\":", sample.writer_tokens,
+        ",\"parse_peak_tokens_max\":", sample.parse_peak_tokens,
+        ",\"codec_peak_tokens_max\":", sample.codec_peak_tokens,
+        ",\"writer_peak_tokens_max\":", sample.writer_peak_tokens,
+        ",\"retained_text_owner_live_payload_bytes_max\":", sample.retained_text_live_bytes,
+        ",\"retained_text_owner_grow_only_extent_bytes_max\":", sample.retained_text_extent_bytes,
+        ",\"borrowed_source_lease_buffer_bytes_max\":", sample.borrowed_source_lease_bytes,
+        ",\"retained_document_logical_bytes_before_cleanup\":", sample.retained_document_logical,
+        ",\"document_payload_bytes\":", sample.document_bytes,
+        ",\"document_token_logical_bytes\":", sample.document_token_bytes,
+        ",\"document_span_logical_bytes\":", sample.document_span_bytes,
+        ",\"document_annotation_logical_bytes\":", sample.document_annotation_bytes,
+        ",\"parse_workspace_endpoint_logical_bytes_max\":", sample.parse_workspace_bytes,
+        ",\"codec_workspace_endpoint_logical_bytes_max\":", sample.codec_workspace_bytes,
+        ",\"output_logical_bytes_before_cleanup_max\":", sample.output_bytes,
+        ",\"priming_peak_result_logical_bytes\":", warmup.parse_result_peak,
+        ",\"document_logical_bytes_after_cleanup\":", document_logical_bytes(document),
+        ",\"parse_workspace_logical_bytes_after_cleanup\":", workspace_logical_bytes(parsews),
+        ",\"codec_workspace_logical_bytes_after_cleanup\":", workspace_logical_bytes(codecws),
+        ",\"timed_native_bulk_copy_requested_bytes_total\":", sample.timed_bulk_copy_bytes,
+        ",\"timed_native_bulk_move_requested_bytes_total\":", sample.timed_bulk_move_bytes);
+    emit_components(protocol, "parse_component_peak_logical_bytes", sample.parse_components);
+    emit_components(protocol, "codec_component_peak_logical_bytes", sample.codec_components);
+    emit_components(protocol, "writer_component_peak_logical_bytes", sample.writer_components);
+    protocol.append(",\"native_memory_after_cleanup\":");
+    protocol.append(memory_after_cleanup);
+    protocol.append(",\"latencies_ns\":[");
+    for latency, i in latencies { if i != 0 { protocol.push(','); } format(protocol, latency); }
+    protocol.append("]}");
+    print(protocol);
+}

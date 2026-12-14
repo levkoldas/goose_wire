@@ -1,0 +1,158 @@
+import std;
+import goose_wire.integer;
+import goose_wire.value;
+import goose_wire.cbor;
+import goose_wire.direct_binary;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import .models;
+import .codecs;
+
+fn map_case(input: const u8[:], duplicate: bool, budget: bool) {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_cbor::parse_document(input, doc, parser, goose_wire_model::Limits {}));
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    if budget { ws.limits.key_work = 0; }
+    let outcome = decode_map(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match outcome {
+        Value item => {
+            assert(!duplicate && !budget);
+            assert(item.value.entries.len == 2);
+            assert(item.value.entries[0].key.lo == 2 && item.value.entries[0].key.hi == 0);
+            assert(item.value.entries[1].key.lo == 3 && item.value.entries[1].key.hi == 0);
+            assert(item.value.entries[0].value == 7 && item.value.entries[1].value == 8);
+            assert(ws.accounting.key_work != 0);
+        },
+        Error item => {
+            assert(duplicate || budget);
+            assert(item.error.category == (if budget { goose_wire_error::Category.LimitExceeded } else { goose_wire_error::Category.DuplicateField }));
+            if !budget {
+                assert(item.error.path.len == 1);
+                assert(item.error.path[0].kind == goose_wire_error::SegmentKind.Key);
+                assert(item.error.path[0].id == 1);
+                assert(item.error.path[0].excerpt == "kind=33 a=2 b=0");
+                assert(goose_wire_workspace::reset(ws));
+                assert(item.error.path[0].kind == goose_wire_error::SegmentKind.Key && item.error.path[0].id == 1);
+                assert(item.error.path[0].excerpt == "kind=33 a=2 b=0");
+            }
+        }
+    }
+    var flat_ws = goose_wire_workspace::DecodeWorkspace {};
+    if budget { flat_ws.limits.key_work = 0; }
+    match decode_flat(goose_wire_tape::root(doc), flat_ws) {
+        Value item => {
+            assert(!duplicate && !budget);
+            assert(item.value.values.entries.len == 2);
+            assert(item.value.values.entries[0].key.lo == 2 && item.value.values.entries[0].value == 7);
+            assert(item.value.values.entries[1].key.lo == 3 && item.value.values.entries[1].value == 8);
+            assert(flat_ws.accounting.key_work != 0);
+        },
+        Error item => {
+            assert(duplicate || budget);
+            assert(item.error.category == (if budget { goose_wire_error::Category.LimitExceeded } else { goose_wire_error::Category.DuplicateField }));
+            assert(item.error.path.len == 2 && item.error.path[0].excerpt == "values");
+            assert(item.error.path[1].kind == goose_wire_error::SegmentKind.Key && item.error.path[1].id == 1);
+            assert(item.error.path[1].excerpt == "kind=33 a=2 b=0");
+        }
+    }
+    assert(flat_ws.accounting.scratch_bytes == 0);
+}
+fn nonzero_cases() {
+    // A missing native default bypasses the ordinary scalar reader.
+    var empty = goose_wire_tape::DocumentOwner {};
+    var empty_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_cbor::parse_document([0xA0], empty, empty_ws, goose_wire_model::Limits {}));
+    assert(goose_wire_workspace::reset(empty_ws));
+    match decode_count(goose_wire_tape::root(empty), empty_ws) {
+        Value item => abort("native zero default published as NonZero"),
+        Error item => {
+            assert(item.error.category == goose_wire_error::Category.Range);
+            assert(item.error.path.len == 1 && item.error.path[0].excerpt == "count");
+        }
+    }
+    let negative, valid = goose_wire_model::nonzero(-128 as i8);
+    let zero, accepted = goose_wire_model::nonzero(0 as i8);
+    assert(valid && negative.value == -128 && !accepted);
+    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> { profile: goose_wire_direct_binary::CBOR {} };
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::encode(zero, encoder, ws, goose_wire_model::Limits {}));
+    assert(ws.error.category == goose_wire_error::Category.Range && encoder.output.len == 0);
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::encode(negative, encoder, ws, goose_wire_model::Limits {}));
+    let expected: u8[2] = [0x38, 0x7F];
+    assert(encoder.output == expected);
+    for i in 3 {
+        var doc = goose_wire_tape::DocumentOwner {};
+        var parser = goose_wire_workspace::DecodeWorkspace {};
+        let invalid: u8[2] = [0x18, 0x80];
+        if i == 0 { assert(goose_wire_cbor::parse_document(encoder.output, doc, parser, goose_wire_model::Limits {})); }
+        else if i == 1 { assert(goose_wire_cbor::parse_document([0], doc, parser, goose_wire_model::Limits {})); }
+        else { assert(goose_wire_cbor::parse_document(invalid, doc, parser, goose_wire_model::Limits {})); }
+        assert(goose_wire_workspace::reset(ws));
+        match decode_signed(goose_wire_tape::root(doc), ws) {
+            Value item => assert(i == 0 && item.value.value == -128),
+            Error item => assert(i != 0 && item.error.category == goose_wire_error::Category.Range)
+        }
+        if i == 1 {
+            assert(goose_wire_workspace::reset(ws));
+            match decode_positive(goose_wire_tape::root(doc), ws) {
+                Value item => abort("zero accepted as a nonzero wide integer"),
+                Error item => assert(item.error.category == goose_wire_error::Category.Range)
+            }
+        }
+    }
+    let wide, ok = goose_wire_model::nonzero(goose_wire_integer::UInt128 { 0, 1 });
+    assert(ok);
+    var wide_encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> { profile: goose_wire_direct_binary::CBOR {} };
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::encode(wide, wide_encoder, ws, goose_wire_model::Limits {}));
+    var owner = goose_wire_tape::DocumentOwner {};
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_cbor::parse_document(wide_encoder.output, owner, parse_ws, goose_wire_model::Limits {}));
+    assert(goose_wire_workspace::reset(ws));
+    match decode_positive(goose_wire_tape::root(owner), ws) {
+        Value item => assert(item.value.value.lo == 0 && item.value.value.hi == 1),
+        Error item => abort(item.error.detail)
+    }
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, goose_wire_descriptor::JSON_NORMAL }));
+    let scalar = graph.types[descriptor_signed()];
+    assert(scalar.kind == goose_wire_model::I8 && scalar.field_count == 0 && scalar.edge_count == 0);
+    assert((scalar.capabilities & goose_wire_descriptor::NONZERO) != 0);
+    var schema = goose_wire_schema::Export {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(schema, graph, scalar.id, goose_wire_schema::Direction.Deserialization, options, ws, goose_wire_model::Limits {}));
+    assert(::write_file("nonzero.json", schema.bytes));
+}
+fn main() {
+    nonzero_cases();
+    // Raw integer 2 and standard bignum tag 2 carrying 0x02 are distinct wire keys.
+    map_case([0xA2, 0x02, 0x07, 0xC2, 0x41, 0x02, 0x08], true, false);
+    map_case([0xA2, 0x02, 0x07, 0xC2, 0x41, 0x03, 0x08], false, false);
+    map_case([0xA2, 0x02, 0x07, 0xC2, 0x41, 0x03, 0x08], false, true);
+    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> { profile: goose_wire_direct_binary::CBOR {} };
+    var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+    let maximum = goose_wire_integer::UInt128 { lo: 0xFFFFFFFFFFFFFFFF, hi: 0xFFFFFFFFFFFFFFFF };
+    assert(goose_wire_generated::encode(maximum, encoder, encode_ws, goose_wire_model::Limits {}));
+    assert(encode_ws.accounting.model_tokens == 0);
+    let expected: u8[18] = [0xC2, 0x50, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+    assert(encoder.output == expected);
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_cbor::parse_document(encoder.output, doc, parser, goose_wire_model::Limits {}));
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let outcome = decode_wide(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match outcome {
+        Value item => assert(item.value.lo == 0xFFFFFFFFFFFFFFFF && item.value.hi == 0xFFFFFFFFFFFFFFFF),
+        Error item => abort(item.error.detail)
+    }
+    print("native wide integer and typed map cases complete");
+}

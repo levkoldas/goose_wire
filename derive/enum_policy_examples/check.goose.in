@@ -1,0 +1,260 @@
+import std;
+import goose_wire.json_format;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.msgpack;
+import goose_wire.postcard;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.stream;
+import .models;
+import .codecs;
+fn document(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_tape::ValueRef {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, doc, ws));
+    return goose_wire_tape::ValueRef { doc, doc.epoch, 0 };
+}
+fn binary<P,V,Decode>(profile: P, value: V, id: u32, expected: const u8[:], postcard: bool) {
+    var encoder = goose_wire_direct_binary::Encoder<P> { profile: profile };
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == expected);
+    var streaming = goose_wire_direct_binary::Encoder<P> { profile: profile };
+    resumed(value, streaming, expected);
+    var doc = goose_wire_tape::DocumentOwner {};
+    assert(goose_wire_workspace::reset(ws));
+    if postcard {
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws,
+            goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, goose_wire_descriptor::POSTCARD_STANDARD }));
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_postcard::decode_exact(encoder.output, graph, id, doc, ws, goose_wire_model::Limits {}));
+    } else {
+        assert(goose_wire_msgpack::parse_document(encoder.output, doc, ws, goose_wire_msgpack::Options { named_structs: false }));
+    }
+    let decoded = Decode(goose_wire_tape::root(doc), ws);
+    match decoded { Value item => assert(item.value == value), Error item => abort(item.error.detail) }
+}
+fn tagged_binary() {
+    let native = goose_wire_direct_binary::Postcard {};
+    let positional = goose_wire_direct_binary::MessagePack { named_structs: false };
+    let ready = enum_policy_fixture::Internal.Ready;
+    let data: enum_policy_fixture::Internal = enum_policy_fixture::Internal.Data { 7 };
+    let adjacent: enum_policy_fixture::Adjacent = enum_policy_fixture::Adjacent.Data { 9 };
+    binary(native, ready, descriptor_Internal(), "\x00", true, decode_Internal);
+    binary(native, data, descriptor_Internal(), "\x02\x07", true, decode_Internal);
+    binary(native, adjacent, descriptor_Adjacent(), "\x02\x09", true, decode_Adjacent);
+    binary(native, enum_policy_fixture::FieldId.Count, descriptor_FieldId(), "\x01", true, decode_FieldId);
+    binary(positional, ready, descriptor_Internal(), "\x81\xA4kind\xA5Ready", false, decode_Internal);
+    binary(positional, data, descriptor_Internal(), "\x82\xA4kind\xA4Data\xA1x\x07", false, decode_Internal);
+    binary(positional, adjacent, descriptor_Adjacent(), "\x82\xA4kind\xA4Data\xA7payload\x91\x09", false, decode_Adjacent);
+}
+fn strict_members() {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    let strict = decode_Internal(document("{\"kind\":\"Ready\",\"extra\":1}", doc, ws), ws);
+    match strict { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("variant policy ignored") }
+    for input in ["{\"kind\":\"Ready\",\"extra\":1}", "{\"kind\":\"future\",\"extra\":1}"] {
+        let result = decode_Strict(document(input, doc, ws), ws);
+        match result { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("internal policy ignored") }
+        let adjacent = decode_Adjacent(document(input, doc, ws), ws);
+        match adjacent { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("adjacent policy ignored") }
+    }
+    let extra = decode_Adjacent(document("{\"payload\":{\"x\":1},\"extra\":1,\"kind\":\"Data\"}", doc, ws), ws);
+    match extra { Error item => assert(item.error.category == goose_wire_error::Category.UnknownField), _ => abort("payload wrapper accepted unknown member") }
+}
+fn inspect() {
+    for direction in [goose_wire_schema::Direction.Serialization, goose_wire_schema::Direction.Deserialization] {
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {};
+        assert(goose_wire_generated::describe(graph, options, direction, ws,
+            goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, goose_wire_descriptor::JSON_NORMAL }));
+        let start = graph.types[descriptor_Views()].field_start;
+        let native = [goose_wire_model::SEQUENCE, goose_wire_model::U8, goose_wire_model::ENUM];
+        let wire = [goose_wire_model::BYTES, goose_wire_model::TEXT, goose_wire_model::U16];
+        for kind, i in native {
+            let field = graph.fields[start + i];
+            assert(graph.types[field.declared_type_id].kind == kind && graph.types[field.type_id].kind == wire[i]);
+        }
+        var binary = goose_wire_descriptor::DescriptorGraph {}; var binary_options = goose_wire_schema::Options {};
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_generated::describe(binary, binary_options, direction, ws,
+            goose_wire_descriptor::MappingContext { goose_wire_model::Format.CBOR, goose_wire_descriptor::CBOR_NORMAL }));
+        let number = binary.fields[binary.types[descriptor_Views()].field_start + 1];
+        assert(number.declared_type_id == graph.fields[start + 1].declared_type_id);
+        assert(binary.types[number.type_id].kind == goose_wire_model::U8);
+        let packed = graph.types[descriptor_Packed()];
+        assert(packed.injectivity == goose_wire_model::Injectivity.Unknown);
+        let pair = graph.variants[packed.variant_start];
+        assert(pair.encode_callable != 0 && pair.decode_callable != 0);
+        assert(pair.kind == goose_wire_model::VARIANT_NEWTYPE && graph.types[pair.payload_type].kind == goose_wire_model::U16);
+        let signal = graph.variants[packed.variant_start + 3];
+        assert(signal.kind == (if direction == goose_wire_schema::Direction.Serialization { goose_wire_model::VARIANT_NEWTYPE } else { goose_wire_model::VARIANT_UNIT }));
+        if direction == goose_wire_schema::Direction.Serialization { continue; }
+        let names = ["Internal","Adjacent","Strict","Inline"];
+        for id, i in [descriptor_Internal(),descriptor_Adjacent(),descriptor_Strict(),descriptor_Inline()] {
+            var result = goose_wire_schema::Export {};
+            assert(goose_wire_workspace::reset(ws));
+            assert(goose_wire_schema::export_schema(result, graph, id, direction, options, ws, goose_wire_model::Limits {}));
+            assert(::write_file(names[i], result.bytes));
+        }
+    }
+}
+root struct Sink { bytes: u8[>..] = [] }
+fn one(sink: Sink&, input: const u8[:]) -> goose_wire_stream::SinkPoll {
+    let n = min(1, input.len);
+    sink.bytes.append(input[..n]);
+    return goose_wire_stream::SinkPoll { n as u64, goose_wire_stream::PollStatus.WouldBlock };
+}
+fn drain<S,E,Resume>(state: S&, encoder: E&, expected: const u8[:]) {
+    var sink = Sink {};
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    loop {
+        let status = Resume(state, encoder, ws, lease, goose_wire_model::Limits {}, one);
+        if status == goose_wire_stream::DrainStatus.Complete { break; }
+        assert(status == goose_wire_stream::DrainStatus.NeedOutput);
+    }
+    assert(sink.bytes == expected && ws.accounting.scratch_bytes == 0);
+}
+fn variant_hooks() {
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    let pair: enum_policy_fixture::Packed = enum_policy_fixture::Packed.Pair { 2, 1 };
+    var encoder = goose_wire_direct_json::Encoder {};
+    assert(goose_wire_generated::encode(pair, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == "{\"Pair\":513}" && enum_policy_fixture::writes == 1);
+    let decoded = decode_Packed(document(encoder.output, doc, ws), ws);
+    match decoded { Value item => assert(item.value == pair), Error item => abort(item.error.detail) }
+    assert(enum_policy_fixture::reads == 1);
+    let wrong = decode_Packed(document("{\"Wrong\":513}", doc, ws), ws);
+    match wrong { Error item => assert(item.error.category == goose_wire_error::Category.Conversion), _ => abort("decoder substituted a sibling variant") }
+    let unread = decode_Packed(document("{\"Unread\":[]}", doc, ws), ws);
+    match unread { Error item => assert(item.error.category == goose_wire_error::Category.APIState), _ => abort("decoder accepted unread payload") }
+    let signal = enum_policy_fixture::Packed.Signal;
+    var output = goose_wire_direct_json::Encoder {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::encode(signal, output, ws, goose_wire_model::Limits {}));
+    assert(output.output == "{\"Signal\":\"signal\"}" && enum_policy_fixture::writes == 2);
+    let accepted = decode_Packed(document("\"Signal\"", doc, ws), ws);
+    match accepted { Value item => assert(item.value == signal), Error item => abort(item.error.detail) }
+    var streaming = goose_wire_direct_json::Encoder {};
+    resumed(pair, streaming, encoder.output);
+    assert(enum_policy_fixture::writes == 3);
+    assert(goose_wire_workspace::reset(ws));
+    var adjacent = goose_wire_direct_json::Encoder {};
+    let single: enum_policy_fixture::Inline.. = enum_policy_fixture::Inline.Byte { bytes: [17] };
+    assert(goose_wire_generated::encode(single, adjacent, ws, goose_wire_model::Limits {}));
+    assert(adjacent.output == "{\"kind\":\"Byte\",\"payload\":17}");
+    let round_trip = decode_Inline(document(adjacent.output, doc, ws), ws);
+    match round_trip {
+        Value &item => match item.value {
+            Byte &content => assert(content.bytes.len == 1 && content.bytes[0] == 17),
+            Empty => abort("adjacent decoder lost content"),
+        },
+        Error &item => abort(item.error.detail),
+    }
+}
+fn main() {
+    strict_members();
+    tagged_binary();
+    inspect();
+    variant_hooks();
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["\"name\"", "\"old\"", "0"] {
+        let result = decode_FieldId(document(input, doc, ws), ws);
+        match result { Value item => match item.value { Name => {}, _ => abort("identifier mismatch") }, Error item => abort(item.error.detail) }
+    }
+    for input in ["\"future\"", "99"] {
+        let result = decode_FieldId(document(input, doc, ws), ws);
+        match result { Value item => match item.value { Unknown => {}, _ => abort("fallback mismatch") }, Error item => abort(item.error.detail) }
+    }
+    let variant = decode_VariantId(document("1", doc, ws), ws);
+    match variant { Value item => match item.value { Done => {}, _ => abort("integer variant mismatch") }, Error item => abort(item.error.detail) }
+    let internal = decode_Internal(document("{\"kind\":\"future\",\"extra\":3}", doc, ws), ws);
+    match internal { Value item => match item.value { Unknown => {}, _ => abort("internal fallback mismatch") }, Error item => abort(item.error.detail) }
+    let adjacent = decode_Adjacent(document("{\"kind\":\"future\",\"payload\":{\"a\":[1,2]}}", doc, ws), ws);
+    match adjacent { Value item => match item.value { Unknown => {}, _ => abort("adjacent fallback mismatch") }, Error item => abort(item.error.detail) }
+    let tagged = decode_Mixed(document("\"Ready\"", doc, ws), ws);
+    match tagged { Value item => match item.value { Ready => {}, _ => abort("tagged first mismatch") }, Error item => abort(item.error.detail) }
+    let mixed = decode_Mixed(document("{\"x\":7}", doc, ws), ws);
+    match mixed { Value item => match item.value { Data payload => assert(payload.x == 7), _ => abort("untagged mismatch") }, Error item => abort(item.error.detail) }
+    let skipped = decode_Directions(document("\"EncodeOnly\"", doc, ws), ws);
+    match skipped { Error item => assert(item.error.category == goose_wire_error::Category.UnknownVariant), Value item => abort("skipped variant decoded") }
+    let accepted = decode_Directions(document("\"DecodeOnly\"", doc, ws), ws);
+    match accepted {
+        Value item => {
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(!goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encode_ws.error.category == goose_wire_error::Category.UnknownVariant);
+        },
+        Error item => abort(item.error.detail)
+    }
+    var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+    var identifier = enum_policy_fixture::FieldId.Name;
+    assert(goose_wire_generated::encode(identifier, encoder, encode_ws, goose_wire_model::Limits {}));
+    assert(encoder.output == "\"name\"");
+    // A missing required field fails before decoding bytes. A wrong-kind value
+    // after bytes instead makes First allocate before its type mismatch.
+    let empty_retry_input = document("{\"bytes\":[],\"required\":\"wrong-kind\"}", doc, ws);
+    let empty_retry = decode_Retry(empty_retry_input, ws);
+    match empty_retry {
+        Value item => match item.value { Later payload => assert(payload.bytes.len == 0), _ => abort("empty retry chose the failed candidate") },
+        Error item => abort(item.error.detail)
+    }
+    assert(ws.accounting.candidates == 2);
+    let empty_retry_work = ws.accounting.work;
+    let empty_single = decode_RetryOnly(empty_retry_input, ws);
+    match empty_single { Value item => assert(item.value.bytes.len == 0), Error item => abort(item.error.detail) }
+    let empty_single_work = ws.accounting.work;
+    let retry_input = document("{\"bytes\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],\"required\":\"wrong-kind\"}", doc, ws);
+    let expected: enum_policy_fixture::Retry.. = enum_policy_fixture::Retry.Later { bytes: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32] };
+    let result_size = storage_size(expected) as u64;
+    ws.limits.result_bytes = result_size * 2;
+    let retried = decode_Retry(retry_input, ws);
+    match retried {
+        Value item => match item.value {
+            Later payload => assert(payload.bytes.len == 32 && payload.bytes[0] == 1 && payload.bytes[31] == 32),
+            _ => abort("allocating mismatch did not try later variant")
+        },
+        Error item => abort(item.error.detail)
+    }
+    assert(ws.accounting.result_bytes == result_size);
+    assert(ws.accounting.peak_result_bytes <= result_size * 2);
+    assert(ws.accounting.retained_tokens == 0);
+    assert(ws.accounting.candidates == 2);
+    let retry_work = ws.accounting.work;
+    assert(retry_work > empty_retry_work);
+    let single = decode_RetryOnly(retry_input, ws);
+    match single {
+        Value item => assert(item.value.bytes.len == 32 && item.value.bytes[0] == 1 && item.value.bytes[31] == 32),
+        Error item => abort(item.error.detail)
+    }
+    let single_work = ws.accounting.work;
+    assert(single_work > empty_single_work);
+    // Compare size-dependent work, not guessed absolute callback counts.
+    assert(retry_work - empty_retry_work >= 2 * (single_work - empty_single_work));
+    var limited_ws = goose_wire_workspace::DecodeWorkspace {};
+    limited_ws.limits.result_bytes = result_size * 2;
+    limited_ws.limits.work = retry_work - 1;
+    let limited = decode_Retry(retry_input, limited_ws);
+    match limited {
+        Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded),
+        Value item => abort("retry bypassed its cumulative work budget")
+    }
+    assert(limited_ws.accounting.candidates == 2);
+    assert(limited_ws.accounting.work > 0 && limited_ws.accounting.work <= limited_ws.limits.work);
+    assert(limited_ws.accounting.result_bytes == 0 && limited_ws.accounting.retained_tokens == 0);
+    assert(limited_ws.accounting.peak_result_bytes <= limited_ws.limits.result_bytes);
+    document("null", doc, ws);
+    match retried {
+        Value item => match item.value {
+            Later payload => assert(payload.bytes.len == 32 && payload.bytes[0] == 1 && payload.bytes[31] == 32),
+            _ => abort("retry result changed after source reuse")
+        },
+        Error item => abort(item.error.detail)
+    }
+}

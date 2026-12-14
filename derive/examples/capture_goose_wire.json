@@ -1,0 +1,17 @@
+{
+  "formats": ["model", "json", "cbor", "msgpack"],
+  "types": {
+    "capture_fixture::Owned": {"fields": {
+      "extras": {"capture": true},
+      "id": {"rename": {"serialize": "wire", "deserialize": "id"}, "skip_serializing_if": "capture_fixture::omit_zero"},
+      "hidden": {"rename": {"serialize": "hidden", "deserialize": "in_hidden"}, "skip_serializing": true, "default": true}
+    }},
+    "capture_fixture::Borrowed": {"fields": {"extras": {"capture": true}}},
+    "capture_fixture::Roundtrip": {"rename_all": "camelCase", "fields": {"extras": {"capture": true}}},
+    "capture_fixture::Shared": {"fields": {"extras": {"capture": true}, "shared": {"flatten": true}, "detail": {"flatten": true}}},
+    "capture_fixture::Child": {"fields": {"extras": {"capture": true}}},
+    "capture_fixture::Nested": {"fields": {"child": {"flatten": true}}},
+    "capture_fixture::Tagged..": {"tag": "kind", "variants": {"Item": {"fields": {"extras": {"capture": true}}}}},
+    "capture_fixture::External..": {"variants": {"Item": {"fields": {"extras": {"capture": true}}}}}
+  }
+}

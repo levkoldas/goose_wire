@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "backend": "simdjson native/fallback DOM",
+  "dependency": {
+    "repository": "https://github.com/simdjson/simdjson.git",
+    "release": "v5.0.5",
+    "version": "5.0.5",
+    "annotated_tag_object": "6ecc0180b48356828dcfb2263aaa65fe71909cd1",
+    "release_commit": "9c003534b1be3bc4f1322bfa7a770a7ffbf247d9",
+    "checkout": "bench/reference/vendor/simdjson",
+    "checkout_layout": "Only unmodified upstream singleheader/simdjson.h, singleheader/simdjson.cpp, LICENSE and LICENSE-MIT; no Git metadata, tests or documentation",
+    "license": "Apache-2.0 OR MIT",
+    "license_provenance": [
+      "https://github.com/simdjson/simdjson/blob/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/LICENSE",
+      "https://github.com/simdjson/simdjson/blob/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/LICENSE-MIT"
+    ],
+    "quick_start_provenance": "https://github.com/simdjson/simdjson/blob/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/README.md#quick-start",
+    "implementation_selection_provenance": "https://github.com/simdjson/simdjson/blob/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/doc/implementation-selection.md",
+    "amalgamated_header": "bench/reference/vendor/simdjson/singleheader/simdjson.h",
+    "amalgamated_source": "bench/reference/vendor/simdjson/singleheader/simdjson.cpp",
+    "files": {
+      "bench/reference/vendor/simdjson/singleheader/simdjson.h": {
+        "upstream_path": "singleheader/simdjson.h",
+        "source_url": "https://raw.githubusercontent.com/simdjson/simdjson/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/singleheader/simdjson.h",
+        "sha256": "869e8a4ff285cec36bc79d4a671a433158391a4f1898bb1c3b1f6e654b9547ae",
+        "bytes": 10333865
+      },
+      "bench/reference/vendor/simdjson/singleheader/simdjson.cpp": {
+        "upstream_path": "singleheader/simdjson.cpp",
+        "source_url": "https://raw.githubusercontent.com/simdjson/simdjson/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/singleheader/simdjson.cpp",
+        "sha256": "97d622441079fae86c7c342508880168bd7bf9e3342b1f4c565077da0155ca79",
+        "bytes": 3407190
+      },
+      "bench/reference/vendor/simdjson/LICENSE": {
+        "upstream_path": "LICENSE",
+        "source_url": "https://raw.githubusercontent.com/simdjson/simdjson/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/LICENSE",
+        "sha256": "5fa8894e890bd77958f93b165433e0fb0dffa5bc982bfb147e4748e95bad24e5",
+        "bytes": 11355
+      },
+      "bench/reference/vendor/simdjson/LICENSE-MIT": {
+        "upstream_path": "LICENSE-MIT",
+        "source_url": "https://raw.githubusercontent.com/simdjson/simdjson/9c003534b1be3bc4f1322bfa7a770a7ffbf247d9/LICENSE-MIT",
+        "sha256": "9ed0a34979f22fc33fc13d942233f22d44906c236d876bd05fadf18cb5abf7da",
+        "bytes": 1065
+      }
+    }
+  },
+  "build": {
+    "compiler": "c++",
+    "flags": [
+      "-std=c++17",
+      "-O2",
+      "-pthread",
+      "-DSIMDJSON_IMPLEMENTATION_FALLBACK=1"
+    ],
+    "source": "bench/reference/simdjson.cpp",
+    "linkage": "Compile the pinned amalgamation directly into one reference executable; no installed libsimdjson linkage. Native ISA implementations remain enabled by upstream defaults and fallback is explicitly enabled in both translation units.",
+    "selection": "Native uses detect_best_supported() and must be a runtime-supported non-fallback implementation; fallback uses the actual compiled runtime-supported fallback implementation. Policy probes execute both.",
+    "glaze_guard": "The Glaze executable separately compiles the same verified amalgamation with its C++23 build flags for eager strict validation."
+  },
+  "source_acquisition": "Downloaded the four exact raw.githubusercontent.com files at release_commit, decoded/encoded losslessly as UTF-8, and vendored without modifications; SHA-256 values describe downloaded bytes, not a build or policy result.",
+  "verification_commands_run": []
+}

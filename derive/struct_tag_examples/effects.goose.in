@@ -1,0 +1,177 @@
+import std;
+import goose_wire.model;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.json_format;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.cbor;
+import goose_wire.msgpack;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.capture;
+import goose_wire.raw;
+import goose_wire.borrowed;
+import goose_wire.stream;
+import goose_wire.value;
+import .models;
+import .codecs;
+root struct Sink { bytes: u8[>..] = [], ready: bool = true }
+fn poll(sink: Sink&, bytes: const u8[:]) -> goose_wire_stream::SinkPoll {
+    if !sink.ready { return goose_wire_stream::SinkPoll { 0, goose_wire_stream::PollStatus.WouldBlock }; }
+    sink.ready = false;
+    let count = min(bytes.len, 1); sink.bytes.append(bytes[..count]);
+    return goose_wire_stream::SinkPoll { count as u64, goose_wire_stream::PollStatus.WouldBlock };
+}
+fn remote() {
+    let value = struct_tag_fixture::Remote { 9 };
+    var encoder = goose_wire_direct_json::Encoder {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    let getters = struct_tag_fixture::getter_calls; let predicates = struct_tag_fixture::predicate_calls;
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    assert(encoder.output == "{\"type\":\"Surrogate\",\"value\":9}");
+    assert(struct_tag_fixture::getter_calls == getters + 1 && struct_tag_fixture::predicate_calls == predicates + 1);
+    var resumed_encoder = goose_wire_direct_json::Encoder {};
+    var state = goose_wire_generated::@@Remote_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var resume_ws = goose_wire_workspace::DecodeWorkspace {}; var sink = Sink {}; var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    loop {
+        let result = goose_wire_generated::@@Remote_RESUME@@(state, resumed_encoder, resume_ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result != goose_wire_stream::DrainStatus.Error);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput); sink.ready = true;
+    }
+    assert(sink.bytes == encoder.output);
+    assert(struct_tag_fixture::getter_calls == getters + 2 && struct_tag_fixture::predicate_calls == predicates + 2);
+    var doc = goose_wire_tape::DocumentOwner {}; var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["{\"value\":9}", "{\"type\":\"Wrong\",\"value\":9}"] {
+        assert(goose_wire_workspace::reset(parse_ws)); assert(goose_wire_json::parse_document(input, doc, parse_ws));
+        let result = decode_Remote(goose_wire_tape::root(doc), ws);
+        match result { Error item => {}, Value item => abort("invalid surrogate discriminator called constructor") }
+        assert(struct_tag_fixture::constructor_calls == 0);
+    }
+    assert(goose_wire_workspace::reset(parse_ws)); assert(goose_wire_json::parse_document(encoder.output, doc, parse_ws));
+    let result = decode_Remote(goose_wire_tape::root(doc), ws);
+    match result { Value item => assert(item.value.secret == 9), Error item => abort(item.error.detail) }
+    assert(struct_tag_fixture::constructor_calls == 1);
+}
+fn flat_resumed() {
+    let value = struct_tag_fixture::FlatOuter { extras: goose_wire_capture::OwnedMembers { [] }, before: 11, child: struct_tag_fixture::Child { 22 }, after: 3 };
+    var encoder = goose_wire_direct_json::Encoder {};
+    var state = goose_wire_generated::@@FlatOuter_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var ws = goose_wire_workspace::DecodeWorkspace {}; var sink = Sink {}; var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    loop {
+        let result = goose_wire_generated::@@FlatOuter_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result != goose_wire_stream::DrainStatus.Error);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput); sink.ready = true;
+    }
+    assert(sink.bytes == "{\"type\":\"Outer\",\"before\":11,\"kind\":\"Child\",\"value\":22,\"after\":3}");
+    assert(ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+}
+fn flat_decoded(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    struct_tag_fixture::decode_order = 0;
+    let result = decode_FlatOuter(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match result {
+        Value &item => {
+            assert(item.value.before == 11 && item.value.child.value == 22 && item.value.after == 3);
+            assert(item.value.extras.entries.len == 0 && struct_tag_fixture::decode_order == 12);
+        },
+        Error &item => abort(item.error.detail)
+    }
+}
+fn flat_binary<P>(profile: P, format: goose_wire_model::Format, named: bool) {
+    let value = struct_tag_fixture::FlatOuter { extras: goose_wire_capture::OwnedMembers { [] }, before: 11, child: struct_tag_fixture::Child { 22 }, after: 3 };
+    var encoder = goose_wire_direct_binary::Encoder<P> { profile: profile }; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(value, encoder, ws, goose_wire_model::Limits {}));
+    var doc = goose_wire_tape::DocumentOwner {}; assert(goose_wire_workspace::reset(ws));
+    if format == goose_wire_model::Format.CBOR { assert(goose_wire_cbor::parse_document(encoder.output, doc, ws, goose_wire_model::Limits {})); }
+    else { assert(goose_wire_msgpack::parse_document(encoder.output, doc, ws, goose_wire_msgpack::Options { named_structs: named })); }
+    assert(doc.tokens[0].kind == goose_wire_model::MAP);
+    flat_decoded(doc, ws);
+}
+fn flat_schema(path: const u8[:]) {
+    var graph = goose_wire_descriptor::DescriptorGraph {}; var options = goose_wire_schema::Options {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    var schema = goose_wire_schema::Export {}; assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(schema, graph, descriptor_FlatOuter(), goose_wire_schema::Direction.Deserialization, options, ws, goose_wire_model::Limits {}));
+    assert(schema.complete && ::write_file(path, schema.bytes));
+}
+fn borrowed() {
+    let input = "{\"type\":\"Borrowed\",\"text\":\"retained\\u0020text\"}";
+    var doc = goose_wire_tape::DocumentOwner {}; var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(input, doc, parse_ws));
+    var lease = goose_wire_raw::InputLease { bytes: input, identity: 801 };
+    var owner = goose_wire_borrowed::RetainedTextOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    match decode_Borrowed(goose_wire_tape::root(doc), lease, owner, ws) {
+        Value item => {
+            assert(item.value.text == "retained text" && owner.used != 0);
+            assert(goose_wire_tape::reset(doc, parse_ws)); assert(goose_wire_workspace::reset(ws));
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"type\":\"Borrowed\",\"text\":\"retained text\"}");
+        },
+        Error item => abort(item.error.detail)
+    }
+}
+fn main() {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    for input in ["{\"secondValue\":22}", "{\"firstValue\":11,\"secondValue\":22,\"type\":\"wrong\"}"] {
+        assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document(input, doc, ws));
+        let result = decode_Effects(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+        match result { Error item => assert(item.error.category == (if input == "{\"secondValue\":22}" { goose_wire_error::Category.MissingField } else { goose_wire_error::Category.UnknownVariant })), Value item => abort("tag failure published custom result") }
+        assert(struct_tag_fixture::decode_order == 0 && struct_tag_fixture::default_calls == 0);
+    }
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document("{\"secondValue\":22,\"firstValue\":11,\"type\":\"Effects\"}", doc, ws));
+    let valid = decode_Effects(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match valid { Value item => assert(item.value.first_value == 11 && item.value.second_value == 22), Error item => abort(item.error.detail) }
+    assert(struct_tag_fixture::decode_order == 12 && struct_tag_fixture::default_calls == 0);
+    struct_tag_fixture::decode_order = 0;
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document("{\"secondValue\":22,\"type\":\"Effects\"}", doc, ws));
+    let defaulted = decode_Effects(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match defaulted { Value item => assert(item.value.first_value == 11 && item.value.second_value == 22), Error item => abort(item.error.detail) }
+    assert(struct_tag_fixture::decode_order == 2 && struct_tag_fixture::default_calls == 1);
+    for value in [0 as u8, 7 as u8] {
+        var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+        let record = struct_tag_fixture::Omitted { value, 19 };
+        let before = struct_tag_fixture::predicate_calls;
+        assert(goose_wire_generated::encode(record, encoder, encode_ws, goose_wire_model::Limits {}));
+        assert(struct_tag_fixture::predicate_calls == before + 1);
+        assert(encoder.output == (if value == 0 { "{\"type\":\"Omitted\"}" } else { "{\"type\":\"Omitted\",\"value\":7}" }));
+    }
+    struct_tag_fixture::decode_order = 0;
+    for input in ["{\"type\":\"Outer\",\"before\":11,\"value\":22,\"after\":3}", "{\"type\":\"Outer\",\"before\":11,\"kind\":\"Wrong\",\"value\":22,\"after\":3}"] {
+        assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document(input, doc, ws));
+        let result = decode_FlatOuter(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+        match result { Error &item => {}, Value &item => abort("invalid flattened child tag published a value") }
+        assert(struct_tag_fixture::decode_order == 0);
+    }
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document("{\"after\":3,\"value\":22,\"kind\":\"Child\",\"before\":11,\"type\":\"Outer\"}", doc, ws));
+    flat_decoded(doc, ws);
+    assert(goose_wire_workspace::reset(ws)); assert(goose_wire_json::parse_document("{\"type\":\"Outer\",\"before\":11,\"kind\":\"Child\",\"value\":22,\"after\":3,\"rogue\":0}", doc, ws));
+    let captured = decode_FlatOuter(goose_wire_tape::root(doc), ws);
+    match captured {
+        Value &item => {
+            assert(item.value.extras.entries.len == 1);
+            for &entry in item.value.extras.entries {
+                assert(entry.key.bytes == "rogue");
+                let collision = struct_tag_fixture::FlatOuter {
+                    extras: goose_wire_capture::OwnedMembers { entries: [goose_wire_value::Entry<goose_wire_model::Text, goose_wire_value::FrozenValue> {
+                        goose_wire_model::Text { "kind" }, copy(entry.value)
+                    }] },
+                    before: 11, child: struct_tag_fixture::Child { 22 }, after: 3
+                };
+                var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+                assert(!goose_wire_generated::encode(collision, encoder, encode_ws, goose_wire_model::Limits {}));
+                assert(encode_ws.error.category == goose_wire_error::Category.DuplicateField && encoder.output.len == 0);
+            }
+        },
+        Error &item => abort(item.error.detail)
+    }
+    flat_binary(goose_wire_direct_binary::CBOR {}, goose_wire_model::Format.CBOR, true);
+    flat_binary(goose_wire_direct_binary::MessagePack {}, goose_wire_model::Format.MessagePack, true);
+    flat_binary(goose_wire_direct_binary::MessagePack { named_structs: false }, goose_wire_model::Format.MessagePack, false);
+    borrowed();
+    remote();
+    flat_resumed();
+    let args = ::args(); flat_schema(args[1]);
+}

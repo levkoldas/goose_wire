@@ -1,0 +1,9 @@
+/build/
+/build-*/
+/native
+/results.json
+/guided-results.json
+/sanitizer-results.json
+/replay-results.json
+/failures/
+/__pycache__/

@@ -1,0 +1,103 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.workspace;
+import goose_wire.tape;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.direct_json;
+import goose_wire.direct_binary;
+import goose_wire.json_format;
+import goose_wire.cbor_stream;
+import goose_wire.msgpack_stream;
+import goose_wire.postcard_stream;
+
+struct Totals { input: u64, work: u64, candidates: u64 }
+fn totals(ws: goose_wire_workspace::DecodeWorkspace&) -> Totals {
+    return Totals { ws.accounting.input_bytes, ws.accounting.work, ws.accounting.candidates };
+}
+fn advances(before: Totals, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(ws.accounting.input_bytes >= before.input);
+    assert(ws.accounting.work >= before.work);
+    assert(ws.accounting.candidates >= before.candidates);
+}
+fn unchanged(before: Totals, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(ws.accounting.input_bytes == before.input);
+    assert(ws.accounting.work == before.work);
+    assert(ws.accounting.candidates == before.candidates);
+}
+fn clean(parsews: goose_wire_workspace::DecodeWorkspace&, codecws: goose_wire_workspace::DecodeWorkspace&, doc: goose_wire_tape::DocumentOwner&) {
+    assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+    assert(parsews.frames.len == 0 && parsews.path.len == 0 && parsews.cursors.len == 0);
+    assert(codecws.frames.len == 0 && codecws.path.len == 0 && codecws.cursors.len == 0);
+    assert(doc.tokens.len == 0 && doc.bytes.len == 0);
+}
+fn reset_hooks() { partition_fixture::hook_calls = 0; partition_fixture::hook_workspace = 0; }
+fn same(value: partition_fixture::Record&, expected: partition_fixture::Record&) {
+    assert(value.number == expected.number && value.tail == expected.tail);
+    assert(value.text.bytes == expected.text.bytes && value.values == expected.values);
+    assert(value.text.bytes.len >= 65536 && value.values.len == 4096);
+}
+fn sample() -> partition_fixture::Record {
+    var text: u8[>..] = [];
+    for i in 8192 { text.append("é😀雪\\\"\n\t\x01"); }
+    assert(text.len >= 65536);
+    var values: u32[>..] = [];
+    for i in 4096 { values.push((i as u32 * 65537) ^ 0x12345678); }
+    return partition_fixture::Record { 70001, goose_wire_model::Text { text }, values, 16384 };
+}
+fn random(state: u64&) -> u64 {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return state;
+}
+// Actual encoded byte positions, including headers, varints/numeric digits,
+// escaped text, UTF-8 continuations and both sides of 4 KiB/64 KiB boundaries.
+fn boundaries(input: const u8[:]) -> i64[] {
+    var cuts: i64[>..] = [];
+    var special: u32 = 0;
+    for byte, index in input {
+        if index % 4096 == 0 { special = 0; }
+        let marked = byte == '\\' || byte >= 128 || byte >= '0' && byte <= '9';
+        if index < 96 || index >= input.len - 96 || index % 4096 < 3 ||
+           index % 4096 >= 4093 || marked && special < 8 {
+            if marked { special++; }
+            for delta in 3 {
+                let cut = index + delta - 1;
+                if cut > 0 && cut < input.len && (cuts.len == 0 || cut > cuts[cuts.len - 1]) { cuts.push(cut); }
+            }
+        }
+    }
+    return cuts;
+}
+fn chunk(input: const u8[:], cuts: const i64[:], at: i64, seed: u64, rng: u64&) -> i64 {
+    if seed == 0 { return 1; }
+    if seed == 1 { return min(2, input.len - at); }
+    if seed == 2 { return min(3, input.len - at); }
+    if seed == 3 { return min(7, input.len - at); }
+    if seed == 4 { return min(31, input.len - at); }
+    if seed == 5 { return min(127, input.len - at); }
+    if seed == 6 { return min(4096, input.len - at); }
+    if seed == 7 {
+        for cut in cuts { if cut > at { return cut - at; } }
+        return input.len - at;
+    }
+    return min((random(rng) % 8192 + 1) as i64, input.len - at);
+}
+struct Failure {
+    category: goose_wire_error::Category, offset: u64, expected: u8, observed: u8,
+    hooks: u64, parser: Totals, codec: Totals
+}
+fn failure(error: goose_wire_error::Error&, parsews: goose_wire_workspace::DecodeWorkspace&, codecws: goose_wire_workspace::DecodeWorkspace&) -> Failure {
+    return Failure { error.category, error.offset, error.expected, error.observed,
+        partition_fixture::hook_calls, totals(parsews), totals(codecws) };
+}
+fn same_failure(actual: Failure, expected: Failure) {
+    assert(actual.category == expected.category && actual.offset == expected.offset);
+    assert(actual.expected == expected.expected && actual.observed == expected.observed && actual.hooks == expected.hooks);
+    assert(actual.parser.input == expected.parser.input && actual.codec.input == expected.codec.input);
+    assert(actual.parser.candidates == expected.parser.candidates && actual.codec.candidates == expected.codec.candidates);
+}

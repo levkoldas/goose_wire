@@ -1,0 +1,970 @@
+{
+  "schema": "goose.source-attribution/1",
+  "component_group": "numeric",
+  "go_revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+  "go_tag": "go1.23.4",
+  "compiler_revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+  "licenses": [
+    {
+      "id": "BSD-3-Clause",
+      "path": "source-attribution/numeric/licenses/GO-BSD-3-Clause.txt",
+      "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/LICENSE",
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "complete_text": true
+    },
+    {
+      "id": "Apache-2.0",
+      "path": "source-attribution/numeric/licenses/Goose-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "url": "https://github.com/aardappel/goose/blob/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/LICENSE",
+      "revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+      "complete_text": true
+    }
+  ],
+  "revision_evidence": [
+    {
+      "path": "source-attribution/numeric/upstream/go1.23.4/tag-resolution.json",
+      "sha256": "94746f0bed32b3a932216e97cb5aa1f9d54d59bc1e453a7820218d04cbfe5e90",
+      "claim": "Primary go.googlesource.com ref discovery and commit/tree metadata resolve go1.23.4 to the exact commit, not an inferred release date or abbreviated hash."
+    },
+    {
+      "path": "source-attribution/numeric/upstream/goose-d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/revision.json",
+      "sha256": "11396c83f5c75074d4a8555ed52724a7523e685d2dc23e2561e594239ab401c3",
+      "claim": "Primary compiler GitHub commit metadata and exact immutable source retrieval."
+    }
+  ],
+  "upstream_file_inventory": [
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/LICENSE",
+      "upstream_path": "LICENSE",
+      "path": "source-attribution/numeric/upstream/go1.23.4/LICENSE",
+      "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/VERSION",
+      "upstream_path": "VERSION",
+      "path": "source-attribution/numeric/upstream/go1.23.4/VERSION",
+      "sha256": "a70212938515b359c537d720bd6ff921df12ee22d65a07136408ef4e9d69b8d7",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoaryu.go",
+      "upstream_path": "src/strconv/ftoaryu.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoaryu.go",
+      "sha256": "369cf8c283e9ca407d26b7faa7b2a91ee29bb75a535b7591f132dd8d1908932f",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/eisel_lemire.go",
+      "upstream_path": "src/strconv/eisel_lemire.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/eisel_lemire.go",
+      "sha256": "702cdbff7add80c64c79178226355c6c4fd228c19e31c0dac4479fe4b476e662",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoa.go",
+      "upstream_path": "src/strconv/ftoa.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoa.go",
+      "sha256": "aaf253eebd434a51c6f36ca854416d7fd60f3fce8fc0f4eaa55a7bd5343d7ee4",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/atof.go",
+      "upstream_path": "src/strconv/atof.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof.go",
+      "sha256": "c8d9a1720134e2f42816f74a4925f2f062ee17694698cc9a6add5471e920bde4",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/decimal.go",
+      "upstream_path": "src/strconv/decimal.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/decimal.go",
+      "sha256": "23bd45989d0b5a7b441c45873bf43f210fdf8381132fc74424d381216ac3a8b4",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/math/big/natdiv.go",
+      "upstream_path": "src/math/big/natdiv.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/math/big/natdiv.go",
+      "sha256": "4294c1e289035c679342167d4771d86b22bda9f2b81fc4393b580cd9e265fd65",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoa_test.go",
+      "upstream_path": "src/strconv/ftoa_test.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoa_test.go",
+      "sha256": "9e59474334af17ce28e61287e6ad28fb343c80317659bc97ccab09354676899b",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/atof_test.go",
+      "upstream_path": "src/strconv/atof_test.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof_test.go",
+      "sha256": "884b66a8a5ca219f338d9105719c08c216245e7f18fe89c67a6f767ebb68d8b2",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/fp_test.go",
+      "upstream_path": "src/strconv/fp_test.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/fp_test.go",
+      "sha256": "e1050e3883dee02ac2fed2ae52cb91fbc0a275e9dd0c1c79b5a6be8a896cf927",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/decimal_test.go",
+      "upstream_path": "src/strconv/decimal_test.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/decimal_test.go",
+      "sha256": "ef499989d9d19eb27891518a9e995ec995e2933239f89b57c7292f94471b3ed7",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoaryu_test.go",
+      "upstream_path": "src/strconv/ftoaryu_test.go",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoaryu_test.go",
+      "sha256": "1df439d9f792b9e0aafbed2100dd9e8a826c94bff62db6e1d475284ffe7ca2dd",
+      "license": "BSD-3-Clause",
+      "role": "complete original Ryu logarithm test loops"
+    },
+    {
+      "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+      "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/testdata/testfp.txt",
+      "upstream_path": "src/strconv/testdata/testfp.txt",
+      "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/testdata/testfp.txt",
+      "sha256": "d8e2eed3dac3ae0b757d092ad1c3f5fc04e3428ab422971206549304a8e81ea9",
+      "license": "BSD-3-Clause",
+      "role": "complete preserved source/test/context file"
+    }
+  ],
+  "components": [
+    {
+      "id": "numeric.ryu-shortest",
+      "upstream": [
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoaryu.go",
+          "upstream_path": "src/strconv/ftoaryu.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoaryu.go",
+          "sha256": "369cf8c283e9ca407d26b7faa7b2a91ee29bb75a535b7591f132dd8d1908932f",
+          "license": "BSD-3-Clause",
+          "role": "translated shortest-only implementation"
+        },
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/ftoa.go",
+          "upstream_path": "src/strconv/ftoa.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoa.go",
+          "sha256": "aaf253eebd434a51c6f36ca854416d7fd60f3fce8fc0f4eaa55a7bd5343d7ee4",
+          "license": "BSD-3-Clause",
+          "role": "IEEE format descriptors and surrounding Go formatter context, preserved for audit only"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/numeric_ryu.goose",
+          "symbols": [
+            "scale",
+            "power5_divides",
+            "digits",
+            "shortest"
+          ]
+        },
+        {
+          "path": "goose_wire/number.goose",
+          "symbols": [
+            "append_binary",
+            "append_f32",
+            "append_f64",
+            "append_jcs_f64"
+          ]
+        },
+        {
+          "path": "goose_wire/number_test.goose",
+          "symbols": [
+            "upstream_ryu_cases",
+            "formatting",
+            "format_oracle"
+          ]
+        },
+        {
+          "path": "tests/numeric_shortest_oracle.py",
+          "symbols": [
+            "prove",
+            "fixtures"
+          ]
+        }
+      ],
+      "modifications": [
+        "Translate ryuFtoaShortest, computeBounds, mult64bitPow10, mult128bitPow10, divisibleByPower5 and rounding/end-point logic into Goose; extract IEEE mantissa/exponent from unsigned magnitude bits. Only positive finite nonzero magnitudes enter shortest.",
+        "Unify binary32 and binary64 shortest logic using a narrow flag and u64 arithmetic. Replace Go ryuDigits/ryuDigits32/divmod1e9 split-digit optimizations with one u64 interval digit-removal loop and decimal digit extraction; remove fixed-precision Ryu entrypoints and unrelated Go APIs.",
+        "Replace Go decimalSlice mutation with explicit caller-owned output slice plus returned digit count and decimal-point reference. Stack u8[17] holds digits; this module creates no dynamic arrays.",
+        "Reuse compiler-generated POW10_128 instead of embedding the upstream table. Go rows are low/high; local rows are high/low. For q<0, round the selected 64-bit or 128-bit multiplier upward locally by adding one to high or low respectively. q==0 is an exact shift; preserve exact-product flags, divisibility corrections, endpoint parity and ties-to-even.",
+        "Keep digit selection separate from original Goose output policies: ordinary formatter retains -0.0 and .0 and its exponent thresholds; JCS uses ECMAScript/RFC8785 thresholds and collapses signed zero. Nonfinite values are rejected before output mutation."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/ryu-log-vectors.json",
+          "sha256": "430e7d4a668b2b89c88349edddb7dcde0c6922a8a8489ab8a48b0b6537f37348",
+          "count": 4202,
+          "format": "goose.numeric-ryu-log-vectors/1"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoaryu_test.go",
+          "sha256": "1df439d9f792b9e0aafbed2100dd9e8a826c94bff62db6e1d475284ffe7ca2dd",
+          "count": 4202,
+          "format": "complete upstream Go source with inclusive arithmetic test loops"
+        },
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof_test.go",
+          "sha256": "884b66a8a5ca219f338d9105719c08c216245e7f18fe89c67a6f767ebb68d8b2",
+          "count": 315,
+          "format": "complete Go source; atoftests and atof32tests plus original procedural tests"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoa_test.go",
+          "sha256": "9e59474334af17ce28e61287e6ad28fb343c80317659bc97ccab09354676899b",
+          "count": 113,
+          "format": "complete Go source; ftoatests plus original procedural tests and benchmarks"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/testdata/testfp.txt",
+          "sha256": "d8e2eed3dac3ae0b757d092ad1c3f5fc04e3428ab422971206549304a8e81ea9",
+          "count": 136,
+          "format": "exact upstream four-space-separated-field numeric corpus; comments retained"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "numeric.preserved-upstream-native-vectors",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "strict-decimal parse result raw IEEE bits or Range equal pinned upstream expectations",
+            "shortest decimal significand and sign equal upstream shortest cases independently of presentation thresholds",
+            "all applicable testfp parse cases equal their upstream binary mantissa/exponent expectations",
+            "scratch accounting and numeric limb logical lengths are zero after each parse"
+          ],
+          "expected_native_cases": 203,
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.independent-shortest-oracle",
+          "local_files": [
+            "tests/numeric_shortest_oracle.py",
+            "tests/numeric_oracle.py",
+            "goose_wire/number_test.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/numeric_shortest_oracle.py",
+            "--command",
+            "goose_wire/number_test",
+            "--format-oracle"
+          ],
+          "prerequisite": [
+            "compiler/build/reproducible/goose",
+            "build",
+            "goose_wire/number_test.goose"
+          ],
+          "assertions": [
+            "exact rational interval proof excludes every smaller decimal digit count; covers every normal binade and neighbors, both signs"
+          ],
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "numeric.eisel-lemire-binary32",
+      "upstream": [
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/eisel_lemire.go",
+          "upstream_path": "src/strconv/eisel_lemire.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/eisel_lemire.go",
+          "sha256": "702cdbff7add80c64c79178226355c6c4fd228c19e31c0dac4479fe4b476e662",
+          "license": "BSD-3-Clause",
+          "role": "eiselLemire32 translated; complete common table retained"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/numeric_ryu.goose",
+          "symbols": [
+            "eisel32"
+          ]
+        },
+        {
+          "path": "goose_wire/number.goose",
+          "symbols": [
+            "parse_f32"
+          ]
+        },
+        {
+          "path": "goose_wire/number_test.goose",
+          "symbols": [
+            "boundaries"
+          ]
+        },
+        {
+          "path": "tests/numeric_oracle.py",
+          "symbols": [
+            "fixtures"
+          ]
+        }
+      ],
+      "modifications": [
+        "Translate eiselLemire32 to unsigned binary32 result bits plus settled boolean; sign handling, zero handling and lexical validation move to parse_f32. Normalized multiplication remains u64, including 0x3FFFFFFFFF ambiguity mask and 25-to-24-bit rounding.",
+        "Replace math/bits.Mul64 with float_text::mul_wide; change low/high table indexing to compiler high/low ordering. Use signed exponent bounds instead of unsigned retExp2 subtraction idiom.",
+        "Perform target binary32 Clinger multiply/divide only for exactly representable mantissa <=2**24 and decimal exponent -10..10. No binary64 parse-and-cast fallback; unsettled products, subnormals, overflow and long significands go to the original exact rational path.",
+        "All mutable fallback storage belongs to DecodeWorkspace; work admission and errors are handled by goose_wire rather than Go allocation or NumError."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof_test.go",
+          "sha256": "884b66a8a5ca219f338d9105719c08c216245e7f18fe89c67a6f767ebb68d8b2",
+          "count": 315,
+          "format": "complete Go source; atoftests and atof32tests plus original procedural tests"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/testdata/testfp.txt",
+          "sha256": "d8e2eed3dac3ae0b757d092ad1c3f5fc04e3428ab422971206549304a8e81ea9",
+          "count": 136,
+          "format": "exact upstream four-space-separated-field numeric corpus; comments retained"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "numeric.preserved-upstream-native-vectors",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "strict-decimal parse result raw IEEE bits or Range equal pinned upstream expectations",
+            "shortest decimal significand and sign equal upstream shortest cases independently of presentation thresholds",
+            "all applicable testfp parse cases equal their upstream binary mantissa/exponent expectations",
+            "scratch accounting and numeric limb logical lengths are zero after each parse"
+          ],
+          "expected_native_cases": 203,
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.target-precision-mpfr-oracle",
+          "local_files": [
+            "tests/numeric_oracle.py",
+            "goose_wire/number_test.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/numeric_oracle.py",
+            "--command",
+            "goose_wire/number_test",
+            "--oracle"
+          ],
+          "prerequisites": [
+            "MPFR shared library",
+            "build goose_wire/number_test.goose with the chosen compiler"
+          ],
+          "assertions": [
+            "MPFR target precision and exponent range; subnormalize with ternary rounding; independently generated midpoints and perturbations without binary64 intermediates for f32"
+          ],
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "numeric.eisel-lemire-binary64",
+      "upstream": [
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/eisel_lemire.go",
+          "upstream_path": "src/strconv/eisel_lemire.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/eisel_lemire.go",
+          "sha256": "702cdbff7add80c64c79178226355c6c4fd228c19e31c0dac4479fe4b476e662",
+          "license": "BSD-3-Clause",
+          "role": "algorithm provenance eiselLemire64"
+        },
+        {
+          "revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+          "url": "https://github.com/aardappel/goose/blob/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/stdlib/std.goose",
+          "upstream_path": "stdlib/std.goose",
+          "path": "source-attribution/numeric/upstream/goose-d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/stdlib/std.goose",
+          "sha256": "14fca8c7ebfe4cf43f18dab403a45a6812711850851d908a794a58e78b195050",
+          "license": "Apache-2.0; Go BSD-3-Clause also retained for Go-derived algorithm portions",
+          "role": "actual called compiler float_text::eisel_lemire and mul_wide implementation"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "compiler/stdlib/std.goose",
+          "symbols": [
+            "float_text::eisel_lemire",
+            "float_text::mul_wide",
+            "float_text::ldexp"
+          ]
+        },
+        {
+          "path": "goose_wire/number.goose",
+          "symbols": [
+            "parse_f64"
+          ]
+        },
+        {
+          "path": "tests/numeric_oracle.py",
+          "symbols": [
+            "fixtures"
+          ]
+        }
+      ],
+      "modifications": [
+        "The serializer calls the existing compiler stdlib Eisel-Lemire implementation directly, not a separately copied binary64 implementation in goose_wire. The exact compiler source at the discovered compiler revision is preserved.",
+        "Compiler implementation uses four base-2**32 partial products in mul_wide instead of math/bits.Mul64, table high limb first, a signed exponent accumulator and explicit lower/upper exponent checks. It constructs finite normal binary64 with ldexp(r, exp2-1075), not Go Float64frombits.",
+        "Serializer scan controls token syntax and target limits, handles sign/zero, accepts only <=19 significant digits for this fast path, charges work, and uses its own exact rational fallback when the stdlib reports unsettled. It does not call compiler float_text::nearest, round_exact, compare_exact or shortest_digits."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof_test.go",
+          "sha256": "884b66a8a5ca219f338d9105719c08c216245e7f18fe89c67a6f767ebb68d8b2",
+          "count": 315,
+          "format": "complete Go source; atoftests and atof32tests plus original procedural tests"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/testdata/testfp.txt",
+          "sha256": "d8e2eed3dac3ae0b757d092ad1c3f5fc04e3428ab422971206549304a8e81ea9",
+          "count": 136,
+          "format": "exact upstream four-space-separated-field numeric corpus; comments retained"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "numeric.preserved-upstream-native-vectors",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "strict-decimal parse result raw IEEE bits or Range equal pinned upstream expectations",
+            "shortest decimal significand and sign equal upstream shortest cases independently of presentation thresholds",
+            "all applicable testfp parse cases equal their upstream binary mantissa/exponent expectations",
+            "scratch accounting and numeric limb logical lengths are zero after each parse"
+          ],
+          "expected_native_cases": 203,
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.target-precision-mpfr-oracle",
+          "local_files": [
+            "tests/numeric_oracle.py",
+            "goose_wire/number_test.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/numeric_oracle.py",
+            "--command",
+            "goose_wire/number_test",
+            "--oracle"
+          ],
+          "prerequisites": [
+            "MPFR shared library",
+            "build goose_wire/number_test.goose with the chosen compiler"
+          ],
+          "assertions": [
+            "MPFR target precision and exponent range; subnormalize with ternary rounding; independently generated midpoints and perturbations without binary64 intermediates for f32"
+          ],
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "numeric.generated-powers-of-ten",
+      "upstream": [
+        {
+          "revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+          "url": "https://github.com/aardappel/goose/blob/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/scripts/pow10_table.py",
+          "upstream_path": "scripts/pow10_table.py",
+          "path": "source-attribution/numeric/upstream/goose-d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/scripts/pow10_table.py",
+          "sha256": "d7f330d4750c97743bfb1530a2177091f5aa07c9fa1e4dd85c676c62cdffb1a4",
+          "license": "Apache-2.0; Go BSD-3-Clause also retained for Go-derived algorithm portions",
+          "role": "exact integer local table generator"
+        },
+        {
+          "revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+          "url": "https://github.com/aardappel/goose/blob/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/stdlib/std.goose",
+          "upstream_path": "stdlib/std.goose",
+          "path": "source-attribution/numeric/upstream/goose-d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/stdlib/std.goose",
+          "sha256": "14fca8c7ebfe4cf43f18dab403a45a6812711850851d908a794a58e78b195050",
+          "license": "Apache-2.0; Go BSD-3-Clause also retained for Go-derived algorithm portions",
+          "role": "actual generated table"
+        },
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/eisel_lemire.go",
+          "upstream_path": "src/strconv/eisel_lemire.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/eisel_lemire.go",
+          "sha256": "702cdbff7add80c64c79178226355c6c4fd228c19e31c0dac4479fe4b476e662",
+          "license": "BSD-3-Clause",
+          "role": "reference detailedPowersOfTen values and ordering"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "compiler/scripts/pow10_table.py",
+          "symbols": [
+            "leading_128",
+            "main"
+          ]
+        },
+        {
+          "path": "compiler/stdlib/std.goose",
+          "symbols": [
+            "float_text::POW10_128_MIN",
+            "float_text::POW10_128",
+            "float_text::POW10"
+          ]
+        },
+        {
+          "path": "goose_wire/numeric_ryu.goose",
+          "symbols": [
+            "scale",
+            "eisel32"
+          ]
+        }
+      ],
+      "modifications": [
+        "The compiler generator independently computes normalized floor(10**q / 2**(floor(log2(10**q))-127)) with exact integer shifts/division for q=-348..347 inclusive, 696 rows and 1392 u64 cells; no upstream table text is copied into goose_wire.",
+        "Store high limb before low limb, the reverse of Go detailedPowersOfTen. Two powers appear per source line and the array is const/static rather than per-instance mutable globals.",
+        "Ryu scale performs inverse-power upward adjustment at use sites; Eisel-Lemire consumes the floor table without that adjustment. The small POW10 table stores 10**0..10**22 exactly in binary64; binary32 Clinger uses only powers through 10**10.",
+        "Table provenance claim is arithmetic generation, not authorship of Go, Wuffs or fast_double_parser code. The Go source explicitly records the older Wuffs generator URL; that historical link is not a claim that Wuffs source was copied locally."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "numeric.generated-power-table",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "all 696 local rows equal the exact integer floor and transposed pinned upstream rows"
+          ],
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "numeric.original-limb-algorithm-d",
+      "upstream": [
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/math/big/natdiv.go",
+          "upstream_path": "src/math/big/natdiv.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/math/big/natdiv.go",
+          "sha256": "4294c1e289035c679342167d4771d86b22bda9f2b81fc4393b580cd9e265fd65",
+          "license": "BSD-3-Clause",
+          "role": "algorithm exposition/reference only; not translated or copied"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/numeric_limb.goose",
+          "symbols": [
+            "trim",
+            "bits",
+            "probe",
+            "multiply",
+            "power5",
+            "shift",
+            "compare",
+            "copy",
+            "divide"
+          ]
+        },
+        {
+          "path": "goose_wire/workspace.goose",
+          "symbols": [
+            "DecodeWorkspace",
+            "work",
+            "reserve"
+          ]
+        },
+        {
+          "path": "tests/limb_oracle.goose",
+          "symbols": [
+            "operation"
+          ]
+        },
+        {
+          "path": "tests/limb_oracle.py",
+          "symbols": [
+            "corpus"
+          ]
+        }
+      ],
+      "modifications": [
+        "Original Goose base-2**32 least-significant-limb-first arithmetic; no Go natdiv.go source or tables are copied. Algorithm D is the published Knuth normalization/estimate/correction algorithm (TAOCP volume 2, third edition, section 4.3.1); Go natdiv is preserved solely as a cited invariant exposition.",
+        "Unsigned u64 intermediates implement multiply/add, shifts, comparisons, and normalized long division. Decimal powers of five use 5**13=1220703125 chunks. Dividend becomes normalized remainder and divisor remains normalized; no denormalization is needed for the caller twice-remainder comparison.",
+        "Division caller guarantees canonical operands, nonzero divisor and quotient below 2**54. Quotient extraction stores at most two base-2**32 words in u64 and asserts higher quotient words are zero. D3 checks remainder<2**32 before shifting; D6 performs divisor add-back on subtract borrow.",
+        "Arrays are caller-owned retained-capacity DecodeWorkspace scratch, not owned heap results. Each limb loop admits work and probes cancellation every 128 iterations; failures propagate bool and preserve diagnostic offset."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "limb.independent-bigint-oracle",
+          "local_files": [
+            "tests/limb_oracle.py",
+            "tests/limb_oracle.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/limb_oracle.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--output",
+            "artifacts/limb-oracle.json"
+          ],
+          "assertions": [
+            "Python arbitrary-precision quotient/remainder and normalized divisor/remainder checked directly",
+            "all normalization shifts and subtract-borrow/add-back correction; production quotient bound below 2**54"
+          ],
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.preserved-upstream-native-vectors",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "strict-decimal parse result raw IEEE bits or Range equal pinned upstream expectations",
+            "shortest decimal significand and sign equal upstream shortest cases independently of presentation thresholds",
+            "all applicable testfp parse cases equal their upstream binary mantissa/exponent expectations",
+            "scratch accounting and numeric limb logical lengths are zero after each parse"
+          ],
+          "expected_native_cases": 203,
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "id": "numeric.original-decimal-rational-and-layout",
+      "upstream": [
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/atof.go",
+          "upstream_path": "src/strconv/atof.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof.go",
+          "sha256": "c8d9a1720134e2f42816f74a4925f2f062ee17694698cc9a6add5471e920bde4",
+          "license": "BSD-3-Clause",
+          "role": "Go parser context only; not a source translation of the serializer scanner or fallback"
+        },
+        {
+          "revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
+          "url": "https://go.googlesource.com/go/+/194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95/src/strconv/decimal.go",
+          "upstream_path": "src/strconv/decimal.go",
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/decimal.go",
+          "sha256": "23bd45989d0b5a7b441c45873bf43f210fdf8381132fc74424d381216ac3a8b4",
+          "license": "BSD-3-Clause",
+          "role": "Go decimal fallback context only; serializer does not use this algorithm"
+        }
+      ],
+      "local_files": [
+        {
+          "path": "goose_wire/number.goose",
+          "symbols": [
+            "Decimal",
+            "scan",
+            "exact_bits",
+            "exact_reserved",
+            "parse_f32",
+            "parse_f64",
+            "append_binary",
+            "append_jcs_f64",
+            "widen_half"
+          ]
+        },
+        {
+          "path": "goose_wire/number_test.goose",
+          "symbols": [
+            "boundaries",
+            "rejection_and_budgets",
+            "maximum_tokens",
+            "formatting",
+            "upstream_ryu_cases"
+          ]
+        },
+        {
+          "path": "tests/numeric_oracle.py",
+          "symbols": [
+            "MPFROracle",
+            "fixtures"
+          ]
+        },
+        {
+          "path": "tests/numeric_shortest_oracle.py",
+          "symbols": [
+            "prove"
+          ]
+        },
+        {
+          "path": "source-attribution/numeric/probe.goose",
+          "symbols": [
+            "main"
+          ]
+        },
+        {
+          "path": "source-attribution/numeric/runner.py",
+          "symbols": [
+            "main",
+            "check_tables"
+          ]
+        }
+      ],
+      "modifications": [
+        "Original strict JSON decimal scanner rejects leading plus, leading zeros, hexadecimal notation, underscores, whitespace and nonfinite spellings. Exponents saturate at token length+1024 and trailing zeros are removed before limb construction, preserving exponent/fraction compensation.",
+        "Original exact fallback builds N/D with powers of five, obtains floor(log2(N/D)) by bit lengths and one exact comparison, selects the binary32 or binary64 target quantum, performs a single Algorithm D quotient/remainder operation, and rounds by comparing twice the remainder to the normalized divisor with ties to even. This is not Go decimal.go shift-based conversion and is not stdlib round_exact stepping through candidate ULPs.",
+        "Overflow is a Range diagnostic, not an accepted infinity; underflow preserves signed zero. binary32 rounds directly at 24-bit precision including subnormal quantum -149; binary64 uses 53-bit precision and -1074.",
+        "Reserve scratch before limb operations; numerator, denominator and comparison buffers live under the caller workspace root, are logically cleared after exact conversion (success or failure), and retain capacity. Budget/cancellation failures propagate with caller offset.",
+        "Original half widening constructs binary32 bits exactly, including subnormal normalization and payload/sign retention; no external half implementation is claimed. Ordinary/JCS decimal layout wraps Ryu digits without copying Go formatting APIs."
+      ],
+      "preserved_vectors": [
+        {
+          "path": "source-attribution/numeric/vectors.json",
+          "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+          "count": 564,
+          "format": "goose.numeric-upstream-vectors/1"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/atof_test.go",
+          "sha256": "884b66a8a5ca219f338d9105719c08c216245e7f18fe89c67a6f767ebb68d8b2",
+          "count": 315,
+          "format": "complete Go source; atoftests and atof32tests plus original procedural tests"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/ftoa_test.go",
+          "sha256": "9e59474334af17ce28e61287e6ad28fb343c80317659bc97ccab09354676899b",
+          "count": 113,
+          "format": "complete Go source; ftoatests plus original procedural tests and benchmarks"
+        },
+        {
+          "path": "source-attribution/numeric/upstream/go1.23.4/src/strconv/testdata/testfp.txt",
+          "sha256": "d8e2eed3dac3ae0b757d092ad1c3f5fc04e3428ab422971206549304a8e81ea9",
+          "count": 136,
+          "format": "exact upstream four-space-separated-field numeric corpus; comments retained"
+        }
+      ],
+      "conformance": [
+        {
+          "id": "numeric.preserved-upstream-native-vectors",
+          "runner": "source-attribution/numeric/runner.py",
+          "command": [
+            "python3",
+            "source-attribution/numeric/runner.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--out",
+            "artifacts/numeric-source-conformance.json"
+          ],
+          "assertions": [
+            "strict-decimal parse result raw IEEE bits or Range equal pinned upstream expectations",
+            "shortest decimal significand and sign equal upstream shortest cases independently of presentation thresholds",
+            "all applicable testfp parse cases equal their upstream binary mantissa/exponent expectations",
+            "scratch accounting and numeric limb logical lengths are zero after each parse"
+          ],
+          "expected_native_cases": 203,
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.target-precision-mpfr-oracle",
+          "local_files": [
+            "tests/numeric_oracle.py",
+            "goose_wire/number_test.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/numeric_oracle.py",
+            "--command",
+            "goose_wire/number_test",
+            "--oracle"
+          ],
+          "prerequisites": [
+            "MPFR shared library",
+            "build goose_wire/number_test.goose with the chosen compiler"
+          ],
+          "assertions": [
+            "MPFR target precision and exponent range; subnormalize with ternary rounding; independently generated midpoints and perturbations without binary64 intermediates for f32"
+          ],
+          "status": "not-run"
+        },
+        {
+          "id": "numeric.independent-shortest-oracle",
+          "local_files": [
+            "tests/numeric_shortest_oracle.py",
+            "tests/numeric_oracle.py",
+            "goose_wire/number_test.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/numeric_shortest_oracle.py",
+            "--command",
+            "goose_wire/number_test",
+            "--format-oracle"
+          ],
+          "prerequisite": [
+            "compiler/build/reproducible/goose",
+            "build",
+            "goose_wire/number_test.goose"
+          ],
+          "assertions": [
+            "exact rational interval proof excludes every smaller decimal digit count; covers every normal binade and neighbors, both signs"
+          ],
+          "status": "not-run"
+        },
+        {
+          "id": "limb.independent-bigint-oracle",
+          "local_files": [
+            "tests/limb_oracle.py",
+            "tests/limb_oracle.goose"
+          ],
+          "command": [
+            "python3",
+            "tests/limb_oracle.py",
+            "--goose",
+            "compiler/build/reproducible/goose",
+            "--output",
+            "artifacts/limb-oracle.json"
+          ],
+          "assertions": [
+            "Python arbitrary-precision quotient/remainder and normalized divisor/remainder checked directly",
+            "all normalization shifts and subtract-borrow/add-back correction; production quotient bound below 2**54"
+          ],
+          "status": "not-run"
+        }
+      ]
+    }
+  ],
+  "procedural_vector_inventory": {"count": 4202, "format": "goose.numeric-ryu-log-vectors/1", "path": "source-attribution/numeric/ryu-log-vectors.json", "sha256": "430e7d4a668b2b89c88349edddb7dcde0c6922a8a8489ab8a48b0b6537f37348"},
+  "vector_inventory": {
+    "path": "source-attribution/numeric/vectors.json",
+    "sha256": "517e390490eb45a76fefc7590f36e90a1ff22bf69388e991c9d3e9ec67db9725",
+    "total_cases": 564,
+    "parse": 315,
+    "format": 113,
+    "testfp": 136,
+    "native_applicable": 203,
+    "unsupported_cases_preserved": 361,
+    "selection": "All original static table rows retained, including Go-only syntax/nonfinite and arbitrary-precision-format API rows. Runner selects only semantics exposed by the serializer, with explicit per-row applicability; no unsupported row is reinterpreted as a serializer success."
+  },
+  "source_ownership": {
+    "Go": "Original copyright notices retained in each complete file. Go BSD license governs the Ryu and Eisel-Lemire translations and preserved Go tests.",
+    "compiler": "Apache-2.0 license is preserved in full; Go BSD license is additionally retained for Go-derived Eisel-Lemire portions rather than asserting that the compiler license erases that provenance. No compiler NOTICE file exists at the pinned root listing.",
+    "original_serializer": "Limb, rational/scanner and layout code are original project implementations as stated by their source and the component descriptions. This record does not infer or grant a license for original project work.",
+    "algorithm_references_not_copied": [
+      "Ulf Adams, Ryu, PLDI 2018, doi:10.1145/3192366.3192369; no Ulf Adams implementation source is copied by this component.",
+      "Daniel Lemire, Number Parsing at a Gigabyte per Second, 2021; Go implementation is the translation source, not the cited C++ or Wuffs implementations.",
+      "Donald E. Knuth, The Art of Computer Programming, volume 2, third edition, section 4.3.1, Algorithm D; published algorithm, not copied book text."
+    ]
+  },
+  "verification": {
+    "status": "not-run",
+    "scope": "Source discovery/download and vector data preservation only. No build, test, formatter, linter, smoke run, MPFR check or acceptance success is asserted.",
+    "suggested_command": [
+      "python3",
+      "source-attribution/numeric/runner.py",
+      "--goose",
+      "compiler/build/reproducible/goose",
+      "--out",
+      "artifacts/numeric-source-conformance.json"
+    ],
+    "unattained_proof": [
+      "Native vector conformance has not been executed.",
+      "The independent MPFR, exact shortestness and direct limb oracle commands are separate checks and have not been executed by this attribution assignment.",
+      "Preserving the complete upstream Go test source does not establish execution of its random loops, unsupported API cases, fixed-precision tests or benchmarks.",
+      "Static source provenance is not a formal proof of all-value arithmetic correctness or allocation/ownership behavior."
+    ]
+  }
+}

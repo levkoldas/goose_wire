@@ -1,0 +1,147 @@
+import std;
+import goose_wire.json_format;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.direct_json;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.stream;
+import .models;
+import .codecs;
+
+fn remote_flat_case() {
+    for omitted in [false, true] {
+        let source = conversion_fixture::remote_flat("extra", if omitted { 0 } else { 3 }, if omitted { 0 } else { 4 });
+        let getters = conversion_fixture::remote_getter_calls;
+        let outer = conversion_fixture::remote_predicate_calls;
+        let nested = conversion_fixture::nested_predicate_calls;
+        var encoder = goose_wire_direct_json::Encoder {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_generated::encode(source, encoder, ws, goose_wire_model::Limits {}));
+        let expected = if omitted { "{\"extra\":5}" } else { "{\"code\":3,\"child\":4,\"extra\":5}" };
+        assert(encoder.output == expected);
+        assert(conversion_fixture::remote_getter_calls == getters + 3);
+        assert(conversion_fixture::remote_predicate_calls == outer + 1);
+        assert(conversion_fixture::nested_predicate_calls == nested + 1);
+        assert(ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+    }
+    let collision = conversion_fixture::remote_flat("code", 3, 4);
+    var encoder = goose_wire_direct_json::Encoder {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::encode(collision, encoder, ws, goose_wire_model::Limits {}));
+    assert(ws.error.category == goose_wire_error::Category.DuplicateField);
+    assert(ws.error.path.len == 2 && ws.error.path[0].excerpt == "extras" && ws.error.path[1].kind == goose_wire_error::SegmentKind.Key);
+    assert(ws.error.path[1].excerpt == "code");
+    assert(ws.path.len == 0 && ws.accounting.scratch_bytes == 0);
+}
+
+root struct ProjectionSink { bytes: u8[>..] = [], allow: bool = true }
+fn projection_poll(sink: ProjectionSink&, bytes: const u8[:]) -> goose_wire_stream::SinkPoll {
+    if !sink.allow { return goose_wire_stream::SinkPoll { 0, goose_wire_stream::PollStatus.WouldBlock }; }
+    sink.allow = false;
+    let count = min(bytes.len, 1);
+    sink.bytes.append(bytes[..count]);
+    return goose_wire_stream::SinkPoll { count as u64, goose_wire_stream::PollStatus.WouldBlock };
+}
+fn combined_projection_case() {
+    for cancel in [false, true] {
+        let value = conversion_fixture::Combined { conversion_fixture::FlatSource { 1, 2 },
+            conversion_fixture::remote_flat("extra", 3, 4) };
+        let projections = conversion_fixture::flat_projection_calls;
+        let getters = conversion_fixture::remote_getter_calls;
+        let outer = conversion_fixture::remote_predicate_calls;
+        let nested = conversion_fixture::nested_predicate_calls;
+        var encoder = goose_wire_direct_json::Encoder {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+        var sink = ProjectionSink {}; var lease = goose_wire_stream::SinkLease<ProjectionSink> { state: sink };
+        combined_projection_resume(value, encoder, ws, sink, lease, cancel);
+        assert(conversion_fixture::flat_projection_calls == projections + 1);
+        assert(conversion_fixture::remote_getter_calls == getters + 3);
+        assert(ws.accounting.scratch_bytes == 0 && ws.path.len == 0);
+        if !cancel {
+            assert(sink.bytes == "{\"owned\":{\"code\":1,\"child\":2},\"borrowed\":{\"code\":3,\"child\":4,\"extra\":5}}");
+            assert(conversion_fixture::remote_predicate_calls == outer + 1);
+            assert(conversion_fixture::nested_predicate_calls == nested + 2);
+        }
+        assert(goose_wire_workspace::reset(ws));
+        var reused = goose_wire_direct_json::Encoder {};
+        assert(goose_wire_generated::encode(value, reused, ws, goose_wire_model::Limits {}));
+        assert(reused.output == "{\"owned\":{\"code\":1,\"child\":2},\"borrowed\":{\"code\":3,\"child\":4,\"extra\":5}}");
+        assert(conversion_fixture::flat_projection_calls == projections + 2);
+        assert(conversion_fixture::remote_getter_calls == getters + 6);
+        assert(ws.accounting.scratch_bytes == 0 && ws.path.len == 0);
+    }
+}
+
+fn main() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document("7", doc, ws));
+    let converted = decode_Converted(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match converted {
+        Value item => {
+            assert(item.value.value == 7);
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == "7");
+        },
+        Error item => abort(item.error.detail)
+    }
+    let checked = decode_Checked(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match checked { Value item => assert(item.value.value == 7), Error item => abort(item.error.detail) }
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document("0", doc, ws));
+    let rejected = decode_Checked(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match rejected {
+        Error item => assert(item.error.category == goose_wire_error::Category.Conversion && item.error.detail.len != 0),
+        Value item => abort("checked conversion published a rejected value")
+    }
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document("{\"visible\":9}", doc, ws));
+    let remote = decode_External(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match remote {
+        Value item => {
+            assert(item.value.secret == 9);
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"visible\":9}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    assert(conversion_fixture::flat_projection_calls == 0);
+    let flat_source = conversion_fixture::FlatSource { 1, 2 };
+    var flat_encoder = goose_wire_direct_json::Encoder {}; var flat_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::encode(flat_source, flat_encoder, flat_ws, goose_wire_model::Limits {}));
+    assert(flat_encoder.output == "{\"code\":1,\"child\":2}");
+    assert(conversion_fixture::flat_projection_calls == 1);
+    remote_flat_case();
+    combined_projection_case();
+    var input_graph = goose_wire_descriptor::DescriptorGraph {}; var input_options = goose_wire_schema::Options {};
+    var output_graph = goose_wire_descriptor::DescriptorGraph {}; var output_options = goose_wire_schema::Options {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::describe(input_graph, input_options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_generated::describe(output_graph, output_options, goose_wire_schema::Direction.Serialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    let id = descriptor_Converted();
+    let input = input_graph.types[id]; let output = output_graph.types[id];
+    assert(input_graph.types[input_graph.edges[input.edge_start]].kind == goose_wire_model::U8);
+    assert(output_graph.types[output_graph.edges[output.edge_start]].kind == goose_wire_model::U16);
+    var input_schema = goose_wire_schema::Export {}; var output_schema = goose_wire_schema::Export {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(input_schema, input_graph, id, goose_wire_schema::Direction.Deserialization, input_options, ws, goose_wire_model::Limits {}));
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(output_schema, output_graph, id, goose_wire_schema::Direction.Serialization, output_options, ws, goose_wire_model::Limits {}));
+    assert(input_schema.fidelity == goose_wire_schema::Fidelity.Approximate);
+    assert((input_schema.reasons & goose_wire_schema::INTEGER_LEXEME) != 0);
+    assert(output_schema.fidelity == goose_wire_schema::Fidelity.Approximate);
+    var opaque = goose_wire_schema::Export {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(opaque, input_graph, descriptor_Checked(), goose_wire_schema::Direction.Deserialization, input_options, ws, goose_wire_model::Limits {}));
+    assert(opaque.fidelity == goose_wire_schema::Fidelity.Opaque);
+    owner_case(doc, ws);
+    failures_Converted(); failures_Checked(); failures_External(); failures_Owner();
+    encode_failures_Converted(); encode_failures_External();
+    encode_failures_FlatSource();
+    encode_failures_RemoteFlat();
+    print("native conversion fixtures complete");
+}

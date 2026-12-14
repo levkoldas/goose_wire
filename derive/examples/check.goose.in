@@ -1,0 +1,597 @@
+import std;
+import goose_wire.api;
+import goose_wire.decode;
+import goose_wire.stream;
+import goose_wire.json_format;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.direct_json;
+import goose_wire.raw;
+import goose_wire.borrowed;
+import .models;
+import .codecs;
+
+fn parse(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    if !goose_wire_workspace::reset(ws) { return false; }
+    return goose_wire_json::parse_document(input, doc, ws);
+}
+fn record(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(parse(input, doc, ws));
+    let outcome = decode_record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match outcome {
+        Value item => {
+            assert(item.value.id == 7);
+            assert(item.value.display_name == "Ada");
+            assert(item.value.active);
+            assert(item.value.scores.len == 2);
+            var model = goose_wire_tape::DocumentOwner {};
+            var encoder = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, model, encoder, goose_wire_model::Limits {}));
+            assert(model.published);
+            var direct = goose_wire_direct_json::Encoder {};
+            var direct_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, direct, direct_ws, goose_wire_model::Limits {}));
+            assert(direct_ws.accounting.model_tokens == 0);
+            assert(direct.output == "{\"id\":7,\"displayName\":\"Ada\",\"active\":true,\"scores\":[4,9]}");
+        },
+        Error item => abort(item.error.detail)
+    }
+}
+fn descriptor_mapping_proofs() {
+    for context_index in goose_wire_descriptor::MAPPING_CONTEXT_COUNT {
+        let context = goose_wire_descriptor::mapping_context(context_index as u32);
+        for direction in [goose_wire_schema::Direction.Serialization, goose_wire_schema::Direction.Deserialization] {
+            var graph = goose_wire_descriptor::DescriptorGraph {};
+            var options = goose_wire_schema::Options {};
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::describe(graph, options, direction, ws, context));
+            if context.format == goose_wire_model::Format.JSON && context.profile == goose_wire_descriptor::JSON_NORMAL {
+                var external = false; var internal = false; var adjacent = false; var untagged = false;
+                for mapping in options.enums {
+                    assert(mapping.type_id < graph.types.len && graph.types[mapping.type_id].kind == goose_wire_model::ENUM);
+                    match mapping.shape {
+                        External => { assert(mapping.tag.len == 0 && mapping.content.len == 0); external = true; },
+                        Internal => { assert(mapping.tag == "kind" && mapping.content.len == 0); internal = true; },
+                        Adjacent => { assert(mapping.tag == "kind" && mapping.content == "payload"); adjacent = true; },
+                        Untagged => { assert(mapping.tag.len == 0 && mapping.content.len == 0); untagged = true; },
+                        Unspecified => abort("declared enum mapping was not resolved")
+                    }
+                }
+                assert(external && internal && adjacent && untagged);
+            }
+            if direction == goose_wire_schema::Direction.Serialization {
+                assert(graph.types[descriptor_record()].injectivity == goose_wire_model::Injectivity.Proven);
+            }
+            var optional_scalar = false;
+            var custom_conversion = false;
+            for item in graph.types {
+                if item.kind == goose_wire_model::SOME && item.edge_count == 1 &&
+                   graph.types[graph.edges[item.edge_start]].kind == goose_wire_model::U64 {
+                    assert(item.injectivity == goose_wire_model::Injectivity.Proven);
+                    optional_scalar = true;
+                }
+                if direction == goose_wire_schema::Direction.Deserialization &&
+                   goose_wire_descriptor::name(graph, item.name_offset, item.name_length) == "derive_fixture::BorrowedLength" {
+                    assert(item.injectivity == goose_wire_model::Injectivity.Unknown);
+                    custom_conversion = true;
+                }
+            }
+            assert(optional_scalar);
+            if direction == goose_wire_schema::Direction.Deserialization { assert(custom_conversion); }
+        }
+    }
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Serialization, ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.CBOR, 3 }));
+    assert(ws.error.category == goose_wire_error::Category.UnsupportedCapability);
+    assert(graph.types.len == 0 && options.adapters.len == 0);
+    var override_graph = goose_wire_descriptor::DescriptorGraph {};
+    var override_options = goose_wire_schema::Options {};
+    var override_ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(!goose_wire_generated::describe(override_graph, override_options, goose_wire_schema::Direction.Serialization, override_ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, goose_wire_descriptor::JSON_NORMAL, true }));
+    assert(override_ws.error.category == goose_wire_error::Category.APIState);
+    assert(override_graph.types.len == 0 && override_options.adapters.len == 0);
+    assert(derive_fixture::default_calls == 0 && derive_fixture::container_calls == 0);
+}
+// Appendix B: exercise the generated root through the public exact/next APIs.
+fn profile_examples<Outcome, Decode>(root: u32) {
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws,
+        goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, goose_wire_descriptor::JSON_NORMAL }));
+    fn exact(input: const u8[:]) -> Outcome.. {
+        assert(goose_wire_workspace::reset(parser) && goose_wire_workspace::reset(ws));
+        return goose_wire_api::decode_exact<Outcome>(input, goose_wire_model::Format.JSON, graph, root, parser, ws, goose_wire_api::Options {}, Decode);
+    }
+    fn reject(input: const u8[:], category: goose_wire_error::Category) {
+        let result = exact(input);
+        match result {
+            Error failure => assert(failure.error.category == category),
+            Value => abort("invalid profile published")
+        }
+    }
+    let before = derive_fixture::default_calls;
+    let profile = exact("{\"labels\":[\"compiler\"],\"name\":\"Ada\",\"id\":7}");
+    match profile {
+        Value item => {
+            assert(item.value.id == 7 && item.value.display_name.bytes == "Ada" && item.value.active);
+            assert(item.value.labels.len == 1);
+            for label in item.value.labels { assert(label.bytes == "compiler"); }
+            var output = goose_wire_direct_json::Encoder {};
+            var writer = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, output, writer, goose_wire_model::Limits {}));
+            assert(output.output == "{\"id\":7,\"displayName\":\"Ada\",\"active\":true,\"labels\":[\"compiler\"]}");
+            var atomic = goose_wire_direct_json::Encoder {};
+            assert(goose_wire_workspace::reset(writer));
+            assert(!goose_wire_generated::encode(item.value, atomic, writer, goose_wire_model::Limits { output_bytes: 3 }));
+            assert(writer.error.category == goose_wire_error::Category.LimitExceeded && atomic.output.len == 0);
+        },
+        Error failure => abort(failure.error.detail)
+    }
+    assert(derive_fixture::default_calls == before + 1);
+    let empty = exact("{\"displayName\":\"Ada\",\"id\":7,\"active\":false}");
+    match empty {
+        Value item => assert(!item.value.active && item.value.labels.len == 0),
+        Error failure => abort(failure.error.detail)
+    }
+    reject("{\"id\":7,\"name\":\"Ada\",\"displayName\":\"Ada\"}", goose_wire_error::Category.DuplicateField);
+    assert(parser.error.category == goose_wire_error::Category.None);
+    reject("{\"id\":7,\"displayName\":\"Ada\",\"display\\u004Eame\":\"Ada\"}", goose_wire_error::Category.DuplicateField);
+    assert(parser.error.category == goose_wire_error::Category.DuplicateField);
+    reject("{\"id\":7,\"name\":\"Ada\",\"active\":null}", goose_wire_error::Category.TypeMismatch);
+    assert(derive_fixture::default_calls == before + 1);
+    reject("{\"id\":18446744073709551616,\"name\":\"Ada\"}", goose_wire_error::Category.Range);
+    reject("{\"id\":7,\"name\":\"Ada\",\"labels\":[7]}", goose_wire_error::Category.TypeMismatch);
+    reject("{\"id\":7,\"name\":\"Ada\",\"unknown\":\"\\q\"}", goose_wire_error::Category.Syntax);
+    reject("{\"name\":\"Ada\"}", goose_wire_error::Category.MissingField);
+    let roots = "{\"id\":7,\"name\":\"Ada\"}{\"id\":8,\"name\":\"Bob\"}";
+    reject(roots, goose_wire_error::Category.Syntax);
+    var offset: u64 = 0;
+    for id in [7, 8] {
+        assert(goose_wire_workspace::reset(parser) && goose_wire_workspace::reset(ws));
+        let next = goose_wire_api::decode_next<Outcome>(roots, goose_wire_model::Format.JSON, offset, graph, root, parser, ws, goose_wire_api::Options {}, Decode);
+        match next {
+            Value item => assert(item.value.id == id as u64 && item.value.active && item.value.labels.len == 0),
+            Error failure => abort(failure.error.detail)
+        }
+        if id == 7 { assert(roots[(offset as i64)..] == "{\"id\":8,\"name\":\"Bob\"}"); }
+    }
+    assert(offset == roots.len as u64);
+}
+fn inspect_name(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::DecodeWorkspace&, matched: bool&) -> bool {
+    let text, ok = goose_wire_decode::text(cursor, ws);
+    matched = ok && text == "Ada";
+    return ok;
+}
+fn worked_borrow() {
+    for input in ["{\"name\":\"Ada\"}", "{\"name\":\"A\\u0064a\"}"] {
+        var lease = goose_wire_raw::InputLease { input, goose_wire_model::issue_identity() };
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var doc = goose_wire_tape::DocumentOwner {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(parse(input, doc, ws));
+        let borrowed = decode_borrowed_BorrowedName(goose_wire_tape::root(doc), lease, retained, ws);
+        match borrowed {
+            Value item => {
+                assert(item.value.display_name == "Ada");
+                if input[10] == '\\' {
+                    assert(retained.bytes == "Ada" && item.value.display_name[0] .== retained.bytes[0]);
+                } else {
+                    assert(retained.bytes.len == 0 && item.value.display_name[0] .== lease.bytes[9]);
+                }
+            },
+            Error failure => abort(failure.error.detail)
+        }
+    }
+    var matched = false;
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_api::decode_with_seed("\"A\\u0064a\"", goose_wire_model::Format.JSON, matched, graph, 0,
+        parser, ws, goose_wire_api::Options {}, inspect_name));
+    assert(matched && parser.accounting.result_bytes == 0);
+}
+fn worked_replay() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(parse("7", doc, ws));
+    let small = decode_Scalar(goose_wire_tape::root(doc), ws);
+    match small {
+        Value item => { match item.value { SmallInteger number => assert(number.value == 7), _ => abort("integer became text") } },
+        Error failure => abort(failure.error.detail)
+    }
+    assert(ws.accounting.candidates == 1);
+    let overlap = decode_Overlap(goose_wire_tape::root(doc), ws);
+    match overlap {
+        Value item => { match item.value { Integer number => assert(number.value == 7), _ => abort("later narrow alternative won") } },
+        Error failure => abort(failure.error.detail)
+    }
+    assert(ws.accounting.candidates == 1);
+    assert(parse("\"7\"", doc, ws));
+    let text = decode_Scalar(goose_wire_tape::root(doc), ws);
+    match text {
+        Value item => { match item.value { Text label => assert(label.value.bytes == "7"), _ => abort("text was coerced to a number") } },
+        Error failure => abort(failure.error.detail)
+    }
+    assert(ws.accounting.candidates == 1);
+    assert(parse("256", doc, ws));
+    ws.limits.candidate_errors = 1;
+    let overflow = decode_Scalar(goose_wire_tape::root(doc), ws);
+    match overflow {
+        Error failure => {
+            assert(failure.error.category == goose_wire_error::Category.NoMatchingVariant);
+            assert(failure.error.causes.len == 1 && failure.error.causes[0].variant == 0);
+            assert(failure.error.causes[0].category == goose_wire_error::Category.Range);
+        },
+        Value => abort("out-of-range integer matched an alternative")
+    }
+    assert(ws.accounting.candidates == 2 && ws.accounting.result_bytes == 0 && ws.accounting.scratch_bytes == 0);
+    ws.limits.candidates = 1;
+    let limited = decode_Scalar(goose_wire_tape::root(doc), ws);
+    match limited {
+        Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded),
+        Value => abort("replay bypassed its candidate budget")
+    }
+    assert(ws.accounting.candidates == 1);
+}
+struct PrefixSink { fail: bool, calls: u32 = 0 }
+var chunks: u32 = 0;
+fn write_chunk(value: u64, writer: goose_wire_stream::CapturedWriter&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    assert(value == 7);
+    chunks++;
+    return goose_wire_stream::append(writer, ws, "abcdefgh");
+}
+fn accept_prefix(sink: PrefixSink&, data: const u8[:]) -> goose_wire_stream::SinkPoll {
+    sink.calls++;
+    if sink.calls == 1 {
+        assert(data == "abcdefgh");
+        return goose_wire_stream::SinkPoll { 3, if sink.fail { goose_wire_stream::PollStatus.Error } else { goose_wire_stream::PollStatus.WouldBlock } };
+    }
+    assert(sink.calls == 2 && data == "defgh");
+    return goose_wire_stream::SinkPoll { 5, goose_wire_stream::PollStatus.Ready };
+}
+fn worked_output() {
+    for fail in [false, true] {
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var writer = goose_wire_stream::CapturedWriter {};
+        var sink = PrefixSink { fail };
+        var lease = goose_wire_stream::SinkLease<PrefixSink> { state: sink };
+        let value: u64 = 7;
+        let before = chunks;
+        assert(goose_wire_stream::capture(writer, ws, 0, value, write_chunk));
+        let first = goose_wire_stream::drain(writer, ws, 0, 0, lease, accept_prefix);
+        assert(writer.progress.bytes_written == 3 && sink.calls == 1);
+        if fail {
+            assert(first == goose_wire_stream::DrainStatus.Error && ws.error.category == goose_wire_error::Category.IO);
+        } else {
+            assert(first == goose_wire_stream::DrainStatus.NeedOutput);
+            assert(goose_wire_stream::drain(writer, ws, 0, 0, lease, accept_prefix) == goose_wire_stream::DrainStatus.Complete);
+            assert(writer.progress.bytes_written == 8 && sink.calls == 2);
+        }
+        assert(chunks == before + 1);
+    }
+}
+fn main() {
+    descriptor_mapping_proofs();
+    var doc = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.JSON, 1 }));
+    assert(goose_wire_descriptor::validate(graph, ws));
+    var schema = goose_wire_schema::Export {};
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_schema::export_schema(schema, graph, descriptor_record(), goose_wire_schema::Direction.Deserialization, options, ws, goose_wire_model::Limits {}));
+    assert(schema.complete);
+    assert(derive_fixture::default_calls == 0);
+    record("{\"scores\":[4,9],\"name\":\"Ada\",\"id\":7}", doc, ws);
+    assert(derive_fixture::default_calls == 1);
+    record("{\"active\":true,\"scores\":[4,9],\"displayName\":\"Ada\",\"id\":7}", doc, ws);
+    assert(derive_fixture::default_calls == 1);
+    assert(parse("{\"id\":7,\"name\":\"Ada\",\"displayName\":\"Ada\",\"scores\":[4,9]}", doc, ws));
+    let duplicate = decode_record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), Value item => abort("alias duplicate was published") }
+    assert(parse("{\"id\":7,\"displayName\":\"Ada\",\"active\":null,\"scores\":[4,9]}", doc, ws));
+    let invalid = decode_record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match invalid { Error item => assert(item.error.category == goose_wire_error::Category.TypeMismatch), Value item => abort("present null selected a default") }
+    assert(derive_fixture::default_calls == 1);
+    assert(parse("\"idle\"", doc, ws));
+    let idle = decode_event(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match idle { Value item => assert(item.value == derive_fixture::Event.Idle), Error item => abort(item.error.detail) }
+    assert(parse("{\"empty\":{}}", doc, ws));
+    let empty = decode_event(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match empty { Value item => {}, Error item => abort(item.error.detail) }
+    assert(derive_fixture::container_calls == 0);
+    assert(parse("{}", doc, ws));
+    let defaults = decode_Container(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match defaults {
+        Value item => { assert(item.value.before == "left"); assert(item.value.after == "right"); assert(item.value.id == 99); },
+        Error item => abort(item.error.detail)
+    }
+    assert(derive_fixture::container_calls == 1);
+    assert(parse("{\"before\":\"a\",\"id\":1,\"after\":\"b\"}", doc, ws));
+    let supplied = decode_Container(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match supplied { Value item => assert(item.value.before == "a" && item.value.after == "b"), Error item => abort(item.error.detail) }
+    assert(derive_fixture::container_calls == 2);
+    assert(parse("{\"m\":8,\"code\":3,\"id\":7}", doc, ws));
+    let outer_input = goose_wire_tape::ValueRef { doc, doc.epoch, 0 };
+    let flattened = decode_FlatOuter(outer_input, ws);
+    match flattened {
+        Value item => {
+            assert(item.value.id == 7 && item.value.info.code == 3);
+            assert(item.value.extras.entries.len == 1);
+            var direct = goose_wire_direct_json::Encoder {};
+            var direct_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, direct, direct_ws, goose_wire_model::Limits {}));
+            assert(direct.output == "{\"id\":7,\"code\":3,\"m\":8}");
+            assert(direct_ws.accounting.model_tokens == 0);
+        },
+        Error item => abort(item.error.detail)
+    }
+    let outer_work = ws.accounting.work;
+    assert(outer_work > 0);
+    var outer_work_ws = goose_wire_workspace::DecodeWorkspace {};
+    outer_work_ws.limits.work = outer_work - 1;
+    let outer_work_limited = decode_FlatOuter(outer_input, outer_work_ws);
+    match outer_work_limited {
+        Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded),
+        Value item => abort("flattened unknown dispatch bypassed its work budget")
+    }
+    assert(outer_work_ws.accounting.work > 0 && outer_work_ws.accounting.work <= outer_work_ws.limits.work);
+    var outer_depth_ws = goose_wire_workspace::DecodeWorkspace {};
+    outer_depth_ws.limits.depth = 0;
+    let outer_depth_limited = decode_FlatOuter(outer_input, outer_depth_ws);
+    match outer_depth_limited {
+        Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded),
+        Value item => abort("flattened unknown dispatch bypassed its depth budget")
+    }
+    assert(outer_depth_ws.accounting.work > 0 && outer_depth_ws.accounting.work <= outer_depth_ws.limits.work);
+    assert(outer_depth_ws.accounting.max_depth <= outer_depth_ws.limits.depth);
+    assert(parse("{\"m\":8,\"code\":3,\"id\":7}", doc, ws));
+    let shared_input = goose_wire_tape::ValueRef { doc, doc.epoch, 0 };
+    let shared = decode_FlatShared(shared_input, ws);
+    match shared { Value item => assert(item.value.extras.entries.len == 2 && item.value.info.code == 3), Error item => abort(item.error.detail) }
+    let shared_work = ws.accounting.work;
+    assert(shared_work > 0);
+    var shared_work_ws = goose_wire_workspace::DecodeWorkspace {};
+    shared_work_ws.limits.work = shared_work - 1;
+    let shared_work_limited = decode_FlatShared(shared_input, shared_work_ws);
+    match shared_work_limited {
+        Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded),
+        Value item => abort("shared flattened dispatch bypassed its work budget")
+    }
+    assert(shared_work_ws.accounting.work > 0 && shared_work_ws.accounting.work <= shared_work_ws.limits.work);
+    var shared_depth_ws = goose_wire_workspace::DecodeWorkspace {};
+    shared_depth_ws.limits.depth = 0;
+    let shared_depth_limited = decode_FlatShared(shared_input, shared_depth_ws);
+    match shared_depth_limited {
+        Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded),
+        Value item => abort("shared flattened dispatch bypassed its depth budget")
+    }
+    assert(shared_depth_ws.accounting.work > 0 && shared_depth_ws.accounting.work <= shared_depth_ws.limits.work);
+    assert(shared_depth_ws.accounting.max_depth <= shared_depth_ws.limits.depth);
+    assert(parse("{\"a\":1}", doc, ws));
+    let maps = decode_FlatTwoMaps(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match maps {
+        Value item => {
+            assert(item.value.left.entries.len == 1 && item.value.right.entries.len == 1);
+            var direct = goose_wire_direct_json::Encoder {};
+            var direct_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(!goose_wire_generated::encode(item.value, direct, direct_ws, goose_wire_model::Limits {}));
+            assert(direct_ws.error.category == goose_wire_error::Category.DuplicateField);
+            assert(direct.output.len == 0);
+        },
+        Error item => abort(item.error.detail)
+    }
+    for input in ["{\"label\":\"x\",\"id\":5,\"kind\":\"data\"}", "{\"label\":\"x\",\"legacy_id\":5,\"kind\":\"old\"}"] {
+        assert(parse(input, doc, ws));
+        let internal = decode_Internal(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+        match internal {
+            Value item => {
+                match item.value { Data payload => assert(payload.id == 5 && payload.label.bytes == "x"), _ => abort("internal alias selected another variant") }
+                var encoder = goose_wire_direct_json::Encoder {}; var output_ws = goose_wire_workspace::DecodeWorkspace {};
+                assert(goose_wire_generated::encode(item.value, encoder, output_ws, goose_wire_model::Limits {}));
+                assert(encoder.output == "{\"kind\":\"data\",\"id\":5,\"label\":\"x\"}");
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    assert(parse("{\"kind\":\"old\",\"id\":5,\"legacy_id\":6,\"label\":\"x\"}", doc, ws));
+    let internal_duplicate = decode_Internal(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match internal_duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("internal field alias assigned twice") }
+    for input in ["{\"payload\":{\"id\":5},\"kind\":\"data\"}", "{\"payload\":{\"legacy_id\":5},\"kind\":\"old\"}"] {
+        assert(parse(input, doc, ws));
+        let adjacent = decode_Adjacent(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+        match adjacent {
+            Value item => {
+                match item.value { Data payload => assert(payload.id == 5), _ => abort("adjacent alias selected another variant") }
+                var encoder = goose_wire_direct_json::Encoder {}; var output_ws = goose_wire_workspace::DecodeWorkspace {};
+                assert(goose_wire_generated::encode(item.value, encoder, output_ws, goose_wire_model::Limits {}));
+                assert(encoder.output == "{\"kind\":\"data\",\"payload\":{\"id\":5}}");
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    assert(parse("{\"kind\":\"old\",\"payload\":{\"id\":5,\"legacy_id\":6}}", doc, ws));
+    let adjacent_duplicate = decode_Adjacent(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match adjacent_duplicate { Error item => assert(item.error.category == goose_wire_error::Category.DuplicateField), _ => abort("adjacent field alias assigned twice") }
+    assert(parse("{\"b\":\"owned\"}", doc, ws));
+    let untagged = decode_Untagged(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match untagged {
+        Value item => { match item.value { Two payload => assert(payload.b.bytes == "owned"), _ => abort("untagged chose an incorrect candidate") } },
+        Error item => abort(item.error.detail)
+    }
+    assert(parse("{}", doc, ws));
+    let missing = decode_PresenceCase(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match missing {
+        Value item => {
+            match item.value.maybe { Missing => {}, _ => abort("absent presence was supplied") }
+            assert(item.value.bytes.bytes.len == 0 && item.value.count == 0);
+            var direct = goose_wire_direct_json::Encoder {}; var direct_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, direct, direct_ws, goose_wire_model::Limits {}));
+            assert(direct.output == "{\"bytes\":[],\"count\":0}");
+        },
+        Error item => abort(item.error.detail)
+    }
+    assert(parse("{\"maybe\":null,\"bytes\":[0,255]}", doc, ws));
+    let present = decode_PresenceCase(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match present {
+        Value item => {
+            match item.value.maybe { Present payload => { match payload.value { None => {}, _ => abort("null option acquired a value") } }, _ => abort("present null became missing") }
+            assert(parse("null", doc, ws));
+            assert(item.value.bytes.bytes == "\x00\xFF");
+        },
+        Error item => abort(item.error.detail)
+    }
+    assert(parse("{\"bytes\":[0,256]}", doc, ws));
+    let invalid_bytes = decode_PresenceCase(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match invalid_bytes {
+        Error item => {
+            assert(item.error.category == goose_wire_error::Category.Range);
+            assert(item.error.path.len == 2 && item.error.path[0].excerpt == "bytes");
+            assert(item.error.path[1].kind == goose_wire_error::SegmentKind.Index && item.error.path[1].id == 1);
+            assert(item.error.has_token && item.error.offset == 12);
+        },
+        _ => abort("byte-array decoder accepted a value outside u8")
+    }
+    assert(parse("{\"bytes\":[0,255]}", doc, ws));
+    var result_limited = goose_wire_workspace::DecodeWorkspace {};
+    result_limited.limits.result_bytes = 0;
+    let denied_bytes = decode_PresenceCase(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, result_limited);
+    match denied_bytes { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), _ => abort("generated decoder bypassed result budget") }
+    assert(result_limited.accounting.result_bytes == 0 && result_limited.accounting.retained_tokens == 0);
+    assert(parse("true", doc, ws));
+    let wrong_record = decode_record(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match wrong_record { Error item => assert(item.error.detail == "a fixture record object"), _ => abort("record accepted a boolean") }
+    {
+        var invalid = derive_fixture::PathCase { values: [goose_wire_model::Text { "ok" }, goose_wire_model::Text { "\xFF" }] };
+        var direct = goose_wire_direct_json::Encoder {}; var path_ws = goose_wire_workspace::DecodeWorkspace {};
+        assert(!goose_wire_generated::encode(invalid, direct, path_ws, goose_wire_model::Limits {}));
+        assert(direct.output.len == 0 && path_ws.error.category == goose_wire_error::Category.InvalidText);
+        let owned = copy(path_ws.error);
+        assert(goose_wire_workspace::reset(path_ws));
+        assert(owned.path.len == 2);
+        assert(owned.path[0].kind == goose_wire_error::SegmentKind.Field && owned.path[0].excerpt == "values");
+        assert(owned.path[1].kind == goose_wire_error::SegmentKind.Index && owned.path[1].id == 1);
+    }
+    {
+        let input = "{\"text\":\"plain\"}";
+        var lease = goose_wire_raw::InputLease { input, goose_wire_model::issue_identity() };
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        assert(parse(input, doc, ws));
+        let unsupported = decode_Borrowed(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+        match unsupported { Error item => assert(item.error.category == goose_wire_error::Category.UnsupportedCapability), _ => abort("native borrow lacked caller owners") }
+        let borrowed = decode_borrowed_Borrowed(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, lease, retained, ws);
+        match borrowed {
+            Value item => {
+                assert(item.value.text == "plain" && retained.bytes.len == 0);
+                assert(item.value.text[0] .== lease.bytes[9]);
+                assert(parse("null", doc, ws));
+                assert(item.value.text == "plain" && item.value.text[0] .== lease.bytes[9]);
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    {
+        let input = "{\"text\":\"a\\nb\"}";
+        var lease = goose_wire_raw::InputLease { input, goose_wire_model::issue_identity() };
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        assert(parse(input, doc, ws));
+        let borrowed = decode_borrowed_Borrowed(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, lease, retained, ws);
+        match borrowed {
+            Value item => {
+                assert(item.value.text == "a\nb" && retained.bytes == "a\nb");
+                assert(item.value.text[0] .== retained.bytes[0]);
+                assert(parse("{\"text\":\"more\"}", doc, ws));
+                let second = decode_retained_Borrowed(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, retained, ws);
+                match second { Value next => assert(next.value.text == "more"), Error next => abort(next.error.detail) }
+                assert(item.value.text == "a\nb" && retained.bytes == "a\nbmore");
+                assert(parse("{\"text\":\"sized\"}", doc, ws));
+                let length = decode_retained_BorrowedLength(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, retained, ws);
+                match length { Value next => assert(next.value.length == 5), Error next => abort(next.error.detail) }
+                assert(retained.used == 7 && retained.bytes.len == 12);
+                assert(item.value.text == "a\nb");
+            },
+            Error item => abort(item.error.detail)
+        }
+    }
+    {
+        var input: u8[>..] = [];
+        input.append("{\"text\":\"");
+        for i in 128 { input.append("\\u0061"); }
+        input.append("\",\"count\":\"x\"}");
+        assert(parse(input, doc, ws));
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var trial_ws = goose_wire_workspace::DecodeWorkspace {};
+        let sample: derive_fixture::BorrowedChoice.. = derive_fixture::BorrowedChoice.Second { text: "", count: goose_wire_model::Text { "x" } };
+        let native_bytes = storage_size(sample);
+        trial_ws.limits.result_bytes = 128 + native_bytes * 2 + 32;
+        assert(trial_ws.limits.result_bytes < 256);
+        let result = decode_retained_BorrowedChoice(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, retained, trial_ws);
+        match result {
+            Value item => {
+                match item.value {
+                    Second value => { assert(value.text.len == 128 && value.count.bytes == "x"); for c in value.text { assert(c == 'a'); } },
+                    _ => abort("borrowed candidate chose the failed integer variant")
+                }
+            },
+            Error item => abort(item.error.detail)
+        }
+        assert(trial_ws.accounting.candidates == 2);
+        assert(retained.bytes.len == 128);
+        assert(retained.used == 128 && retained.current_ticket == 0);
+        assert(trial_ws.accounting.result_bytes == native_bytes + 128);
+    }
+    {
+        assert(parse("{\"bytes\":[0,255,1]}", doc, ws));
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var byte_ws = goose_wire_workspace::DecodeWorkspace {};
+        let decoded = decode_retained_BorrowedBytes(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, retained, byte_ws);
+        match decoded {
+            Value item => {
+                assert(item.value.bytes == "\x00\xFF\x01");
+                assert(item.value.bytes[0] .== retained.bytes[0]);
+                assert(retained.used == 3 && retained.current_ticket == 0);
+                assert(byte_ws.accounting.result_bytes == storage_size(item.value) as u64 + 3);
+                assert(parse("null", doc, ws));
+                assert(item.value.bytes == "\x00\xFF\x01");
+            },
+            Error item => abort(item.error.detail)
+        }
+        assert(parse("{\"bytes\":[0,255,256]}", doc, ws));
+        var failed_owner = goose_wire_borrowed::RetainedTextOwner {};
+        var failed_ws = goose_wire_workspace::DecodeWorkspace {};
+        let invalid = decode_retained_BorrowedBytes(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, failed_owner, failed_ws);
+        match invalid {
+            Error item => {
+                assert(item.error.category == goose_wire_error::Category.Range);
+                assert(item.error.path.len == 2 && item.error.path[0].excerpt == "bytes" && item.error.path[1].id == 2);
+            },
+            _ => abort("retained numeric bytes accepted an out-of-range element")
+        }
+        assert(failed_owner.used == 0 && failed_owner.current_ticket == 0 && failed_ws.accounting.result_bytes == 0);
+        assert(goose_wire_workspace::reset(failed_ws));
+        let context = goose_wire_borrowed::Context.Retained { failed_owner, failed_owner.identity, failed_owner.epoch };
+        let outer, opened = goose_wire_borrowed::checkpoint(context, failed_ws);
+        assert(opened);
+        assert(parse("{\"bytes\":[1]}", doc, ws));
+        let blocked = decode_retained_BorrowedBytes(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, failed_owner, failed_ws);
+        match blocked { Error item => assert(item.error.category == goose_wire_error::Category.APIState), _ => abort("native borrow escaped an ancestor retention mark") }
+        assert(failed_owner.used == 0);
+        assert(goose_wire_borrowed::rollback(context, outer, failed_ws));
+    }
+    worked_profile();
+    worked_borrow();
+    worked_replay();
+    worked_output();
+    print("native generated codec integration complete");
+}

@@ -1,0 +1,28 @@
+fn parse(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_json::parse_document(input, doc, ws));
+}
+fn main() {
+    var doc = goose_wire_tape::DocumentOwner {}; var ws = goose_wire_workspace::DecodeWorkspace {};
+    parse("{\"number\":7}", doc, ws);
+    let value = decode_fixture(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match value {
+        Value item => {
+            assert(item.value.number == 7);
+            var encoder = goose_wire_direct_json::Encoder {}; var encode_ws = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_generated::encode(item.value, encoder, encode_ws, goose_wire_model::Limits {}));
+            assert(encoder.output == "{\"number\":7}" && encode_ws.accounting.model_tokens == 0);
+        },
+        Error item => abort(item.error.detail)
+    }
+    parse("true", doc, ws);
+    let wrong = decode_fixture(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match wrong { Error item => assert(item.error.detail == "a policy fixture item"), _ => abort("expected item rejected no boolean") }
+    parse("{\"number\":256}", doc, ws);
+    let overflow = decode_fixture(goose_wire_tape::ValueRef { doc, doc.epoch, 0 }, ws);
+    match overflow {
+        Error item => { assert(item.error.category == goose_wire_error::Category.Range); assert(item.error.path.len == 1 && item.error.path[0].excerpt == "number"); },
+        _ => abort("native u8 range was not checked")
+    }
+    print("native crate/bound/expecting consumer cases complete");
+}

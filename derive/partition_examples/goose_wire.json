@@ -1,0 +1,30 @@
+{
+  "formats": ["json", "cbor", "msgpack", "postcard"],
+  "adapters": {
+    "partition_fixture::number": {
+      "serialize": "partition_fixture::write_number",
+      "deserialize": "partition_fixture::read_number",
+      "wire_type": "u32",
+      "fidelity": "exact"
+    },
+    "partition_fixture::boolean_as_number": {
+      "serialize": "partition_fixture::write_boolean",
+      "deserialize": "partition_fixture::read_boolean_as_number",
+      "wire_type": "bool",
+      "fidelity": "opaque"
+    }
+  },
+  "types": {
+    "partition_fixture::Record": {
+      "derive": ["serialize", "deserialize"],
+      "fields": {"number": {"with": "partition_fixture::number"}}
+    },
+    "partition_fixture::Mismatch": {
+      "derive": ["serialize", "deserialize"],
+      "fields": {
+        "number": {"with": "partition_fixture::number"},
+        "tail": {"with": "partition_fixture::boolean_as_number"}
+      }
+    }
+  }
+}

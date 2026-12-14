@@ -1,0 +1,34 @@
+{
+  "revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+  "tree": "f1ba55ce83de0db96d7cb4ddf485e42c52e1f598",
+  "parents": [
+    "8f9681fde9d54c78573035ef5d29a0580ea8fe26"
+  ],
+  "url": "https://github.com/aardappel/goose/commit/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+  "commit": {
+    "author": {
+      "name": "Mikl\u00f3s N\u00e9meth",
+      "email": "2093691+miklosnemeth@users.noreply.github.com",
+      "date": "2026-11-14T19:03:56Z"
+    },
+    "committer": {
+      "name": "GitHub",
+      "email": "noreply@github.com",
+      "date": "2026-11-14T19:03:56Z"
+    },
+    "message": "Document numeric literal underscore separators (Fixes #303) (#315)\n\nCo-authored-by: Mikl\u00f3s N\u00e9meth <info@miklosnemeth.com>",
+    "tree": {
+      "sha": "f1ba55ce83de0db96d7cb4ddf485e42c52e1f598",
+      "url": "https://api.github.com/repos/aardappel/goose/git/trees/f1ba55ce83de0db96d7cb4ddf485e42c52e1f598"
+    },
+    "url": "https://api.github.com/repos/aardappel/goose/git/commits/d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+    "comment_count": 0,
+    "verification": {
+      "verified": true,
+      "reason": "valid",
+      "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJq+LCcCRC1aQ7uu5UhlAAAUE8QAGA3gs7GvFG75moLL+/IXI7T\nlc2Qa6GJGPbijQhMCaA2tsa8TQLTXw7fGsUaxVwMRWk3ZY/Q0WfcmnIsi6UfoFwf\nmElKk+ONLV/SltUFWPP+vI/zr8bKFV+OIwm6l26CDy2pgzQrPcQPtQZR3PKS6Ocj\nuo3W21q9zj146d+8n+T3B2l2j+BMAzrqFzUuSbF33GNL5zYB2Gl6zq97VXN5NR/M\n4jOODQVph6avdrPzN5mczyFsPnVSCdUcXb+bymx54PcgPr+16YirHSVUwZILISWF\nOR+q59GS06Xj9TKU8Bb5LrtWQl1Tl0q6uPfQ1HqsgJaPI4X9zk2sLZka/dvNadla\nVtisc0hEude2jBQygKNK+XAhwuo/7CFM2LAi05JszgozvMOIKeoe7kdEYWCQLAoc\nZsYbBvucKso5Ef4HPrzLjtZvV+OCQAqvAucUhyik3VacZSFldEbP9hZQmfAa8DNn\nQLECVo56teDKA4UnleWk8H5THzb8vsOztsbyWip0J3q0F7l7I2iZZBseafhHObUc\nMOX18SLcn4EcObAVzCF+OvIVbKC1hM2MsbhU0wAHyy4tuoQ5tNjBcYz8ztgRjMU6\n3S2F1Qof3af3MjEiwS8g0DYIv43GOd8JPPMoBuHRB5DfJJr7PmwB1m+Nb6x5ssOg\nD/ERyk/au4aP7+5XZt3R\n=zA2M\n-----END PGP SIGNATURE-----\n",
+      "payload": "tree f1ba55ce83de0db96d7cb4ddf485e42c52e1f598\nparent 8f9681fde9d54c78573035ef5d29a0580ea8fe26\nauthor Mikl\u00f3s N\u00e9meth <2093691+miklosnemeth@users.noreply.github.com> 1794683036 +0100\ncommitter GitHub <noreply@github.com> 1794683036 -0800\n\nDocument numeric literal underscore separators (Fixes #303) (#315)\n\nCo-authored-by: Mikl\u00f3s N\u00e9meth <info@miklosnemeth.com>",
+      "verified_at": "2026-11-14T19:03:56Z"
+    }
+  }
+}

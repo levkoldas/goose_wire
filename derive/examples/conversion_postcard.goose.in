@@ -1,0 +1,37 @@
+import std;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.postcard;
+import .models;
+import .postcard;
+
+fn parse(input: u8, graph: goose_wire_descriptor::DescriptorGraph&, id: u32, doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    assert(goose_wire_workspace::reset(ws));
+    assert(goose_wire_postcard::decode_exact([input], graph, id, doc, ws, goose_wire_model::Limits {}));
+    assert(goose_wire_workspace::reset(ws));
+}
+fn main() {
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    var options = goose_wire_schema::Options {};
+    assert(goose_wire_generated::describe(graph, options, goose_wire_schema::Direction.Deserialization, ws, goose_wire_descriptor::MappingContext { goose_wire_model::Format.Postcard, 0 }));
+    var doc = goose_wire_tape::DocumentOwner {};
+    parse(200, graph, descriptor_Converted(), doc, ws);
+    match decode_Converted(doc, ws) { Value item => assert(item.value.value == 200), Error item => abort(item.error.detail) }
+    parse(7, graph, descriptor_Checked(), doc, ws);
+    match decode_Checked(doc, ws) { Value item => assert(item.value.value == 7), Error item => abort(item.error.detail) }
+    parse(0, graph, descriptor_Checked(), doc, ws);
+    match decode_Checked(doc, ws) { Error item => assert(item.error.category == goose_wire_error::Category.Conversion), Value => abort("Postcard checked conversion accepted zero") }
+    parse(9, graph, descriptor_External(), doc, ws);
+    match decode_External(doc, ws) { Value item => assert(item.value.secret == 9), Error item => abort(item.error.detail) }
+    var target = conversion_fixture::Owner {};
+    parse(11, graph, descriptor_Owner(), doc, ws);
+    match decode_Owner(doc, target, ws) { Value => assert(target.values == [11 as u8]), Error item => abort(item.error.detail) }
+    parse(0, graph, descriptor_Owner(), doc, ws);
+    match decode_Owner(doc, target, ws) { Error item => assert(item.error.category == goose_wire_error::Category.Conversion), Value => abort("Postcard caller-owned conversion accepted zero") }
+    assert(target.values == [11 as u8]);
+}

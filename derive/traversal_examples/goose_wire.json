@@ -1,0 +1,11 @@
+{
+  "formats": ["json", "cbor", "msgpack", "postcard"],
+  "types": {
+    "traversal_fixture::Shallow": {"derive": ["serialize", "deserialize"]},
+    "traversal_fixture::Deep": {"derive": ["serialize", "deserialize"]},
+    "traversal_fixture::Nested": {"derive": ["serialize", "deserialize"]},
+    "traversal_fixture::Leaf": {
+      "fields": {"text": {"wire": "text"}, "bytes": {"wire": "bytes"}}
+    }
+  }
+}

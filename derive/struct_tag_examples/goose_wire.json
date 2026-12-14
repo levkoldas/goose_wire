@@ -1,0 +1,9 @@
+{
+  "formats": ["json", "cbor", "msgpack", "postcard"],
+  "types": {
+    "struct_tag_fixture::Packet": {"tag": "type", "rename": "Packet", "rename_all": "camelCase", "deny_unknown_fields": true},
+    "struct_tag_fixture::Empty": {"tag": "type", "rename": "Empty"},
+    "struct_tag_fixture::Directional": {"tag": "type", "rename": {"serialize": "WireOut", "deserialize": "WireIn"}, "deny_unknown_fields": true},
+    "struct_tag_fixture::NativeRoot": {"tag": "type", "rename": "NativeRoot", "derive": ["serialize"]}
+  }
+}

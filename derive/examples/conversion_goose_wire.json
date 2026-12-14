@@ -1,0 +1,59 @@
+{
+  "formats": ["model", "json", "cbor", "msgpack"],
+  "roots": ["conversion_fixture::Converted", "conversion_fixture::Checked", "conversion_fixture::External", "conversion_fixture::Owner", "conversion_fixture::FlatSource", "conversion_fixture::RemoteFlat", "conversion_fixture::Combined"],
+  "effects": {
+    "conversion_fixture::from_byte": "replayable",
+    "conversion_fixture::checked_byte": "replayable",
+    "conversion_fixture::external_construct": "replayable",
+    "conversion_fixture::owner_construct": "contextual"
+  },
+  "types": {
+    "conversion_fixture::Converted": {
+      "from": {"type": "u8", "callable": "conversion_fixture::from_byte", "fidelity": "exact"},
+      "into": {"type": "u16", "callable": "conversion_fixture::into_word", "ownership": "borrow", "fidelity": "approximate"}
+    },
+    "conversion_fixture::Checked": {
+      "try_from": {"type": "u8", "callable": "conversion_fixture::checked_byte"},
+      "into": {"type": "u8", "callable": "conversion_fixture::checked_into", "ownership": "copy", "fidelity": "exact"}
+    },
+    "conversion_fixture::External": {
+      "remote": "conversion_fixture::Wire",
+      "constructor": "conversion_fixture::external_construct",
+      "fields": {"visible": {"getter": "conversion_fixture::external_get"}}
+    },
+    "conversion_fixture::Owner": {
+      "derive": ["deserialize"],
+      "remote": "conversion_fixture::Wire",
+      "constructor": "conversion_fixture::owner_construct"
+    },
+    "conversion_fixture::Combined": {
+      "derive": ["serialize"]
+    },
+    "conversion_fixture::FlatSource": {
+      "derive": ["serialize"],
+      "into": {"type": "conversion_fixture::FlatWire", "callable": "conversion_fixture::project_flat", "ownership": "borrow", "fidelity": "exact"}
+    },
+    "conversion_fixture::FlatWire": {
+      "fields": {"inner": {"flatten": true}}
+    },
+    "conversion_fixture::RemoteFlat": {
+      "derive": ["serialize"],
+      "remote": "conversion_fixture::RemoteWire",
+      "fields": {
+        "code": {"getter": "conversion_fixture::remote_code"},
+        "inner": {"getter": "conversion_fixture::remote_inner"},
+        "extras": {"getter": "conversion_fixture::remote_extras"}
+      }
+    },
+    "conversion_fixture::RemoteWire": {
+      "fields": {
+        "code": {"skip_serializing_if": "conversion_fixture::skip_code"},
+        "inner": {"flatten": true},
+        "extras": {"flatten": true}
+      }
+    },
+    "conversion_fixture::FlatInner": {
+      "fields": {"child": {"skip_serializing_if": "conversion_fixture::skip_child"}}
+    }
+  }
+}

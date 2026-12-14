@@ -1,0 +1,872 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.model;
+import goose_wire.workspace;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.json_format;
+import goose_wire.direct_json;
+import goose_wire.stream;
+import goose_wire.borrowed;
+import goose_wire.json_items;
+import goose_wire.capture;
+import goose_wire.encode;
+
+root struct Sink { bytes: u8[>..] = [], allow: bool = false, calls: u64 = 0 }
+fn poll(sink: Sink&, bytes: const u8[:]) -> goose_wire_stream::SinkPoll {
+    sink.calls++;
+    if !sink.allow { return goose_wire_stream::SinkPoll { 0, goose_wire_stream::PollStatus.WouldBlock }; }
+    sink.allow = false;
+    let count = min(bytes.len, 2);
+    sink.bytes.append(bytes[..count]);
+    return goose_wire_stream::SinkPoll { count as u64, goose_wire_stream::PollStatus.WouldBlock };
+}
+fn reset_counts() {
+    resume_consumer_fixture::default_calls = 0;
+    resume_consumer_fixture::hook_calls = 0;
+    resume_consumer_fixture::predicate_calls = 0;
+    resume_consumer_fixture::reject_value = false;
+    resume_consumer_fixture::constructor_calls = 0;
+    resume_consumer_fixture::reject_constructor = false;
+}
+fn sample() -> resume_consumer_fixture::Record {
+    return resume_consumer_fixture::Record { resume_consumer_fixture::Child { 7, true }, [1, 2, 3] };
+}
+fn check_value(value: resume_consumer_fixture::Record&) {
+    let expected: u8[3] = [1, 2, 3];
+    assert(value.child.value == 7 && value.child.enabled && value.values == expected);
+}
+fn encode_record() {
+    reset_counts();
+    var value = sample();
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var suspensions: u64 = 0;
+    loop {
+        let result = goose_wire_generated::@@ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result != goose_wire_stream::DrainStatus.Error);
+        assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+        assert(resume_consumer_fixture::hook_calls <= 1 && resume_consumer_fixture::predicate_calls <= 1);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput && state.state == goose_wire_model::State.Suspended);
+        suspensions++;
+        sink.allow = true;
+    }
+    assert(suspensions > 4 && state.state == goose_wire_model::State.Complete);
+    assert(sink.bytes == "{\"child\":{\"wire\":7,\"enabled\":true},\"values\":[1,2,3]}");
+    assert(resume_consumer_fixture::hook_calls == 1 && resume_consumer_fixture::predicate_calls == 1);
+    assert(resume_consumer_fixture::default_calls == 0 && ws.accounting.scratch_bytes == 0 && state.frames.len == 0);
+    let calls = sink.calls;
+    assert(goose_wire_generated::@@ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.Complete);
+    assert(sink.calls == calls && resume_consumer_fixture::hook_calls == 1 && resume_consumer_fixture::predicate_calls == 1);
+}
+fn cancel_encoder() {
+    reset_counts();
+    var value = sample();
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink {};
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    assert(goose_wire_generated::@@ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.NeedOutput);
+    assert(!goose_wire_generated::@@CANCEL_ENCODE@@(state, encoder, ws));
+    assert(state.state == goose_wire_model::State.Cancelled && ws.error.category == goose_wire_error::Category.Cancelled);
+    assert(ws.path.len == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.model_tokens == 0 && state.frames.len == 0);
+    assert(sink.bytes.len == 0 && resume_consumer_fixture::hook_calls == 0);
+}
+fn wrong_encoder_roots() {
+    for cancelling in [false, true] {
+        var value = sample();
+        var encoder = goose_wire_direct_json::Encoder {};
+        var unrelated = goose_wire_direct_json::Encoder {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var sink = Sink {};
+        var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+        var state = goose_wire_generated::@@ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+        assert(goose_wire_generated::@@ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.NeedOutput);
+        let scratch = ws.accounting.scratch_bytes;
+        let frames = state.frames.len;
+        assert(scratch != 0 && frames != 0 && !goose_wire_encode::bound_to(unrelated, ws));
+        if cancelling {
+            assert(!goose_wire_generated::@@CANCEL_ENCODE@@(state, unrelated, ws));
+        } else {
+            assert(goose_wire_generated::@@ENCODE_RESUME@@(state, unrelated, ws, lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.Error);
+        }
+        assert(ws.error.category == goose_wire_error::Category.APIState && state.state == goose_wire_model::State.Suspended);
+        assert(ws.accounting.scratch_bytes == scratch && state.frames.len == frames && sink.calls == 1);
+        assert(!goose_wire_generated::@@CANCEL_ENCODE@@(state, encoder, ws));
+        assert(ws.error.category == goose_wire_error::Category.APIState && ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0);
+        assert(state.frames.len == 0 && state.state == goose_wire_model::State.Cancelled && encoder.complete);
+    }
+}
+fn owned_failure_path() {
+    reset_counts();
+    resume_consumer_fixture::reject_value = true;
+    var value = sample();
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    loop {
+        let result = goose_wire_generated::@@ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        if result == goose_wire_stream::DrainStatus.Error { break; }
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput && ws.path.len == 0);
+        sink.allow = true;
+    }
+    assert(ws.error.category == goose_wire_error::Category.Conversion && ws.error.path.len == 2);
+    assert(ws.error.path[0].kind == goose_wire_error::SegmentKind.Field && ws.error.path[0].excerpt == "child");
+    assert(ws.error.path[1].kind == goose_wire_error::SegmentKind.Field && ws.error.path[1].excerpt == "value");
+    assert(ws.path.len == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.model_tokens == 0);
+    assert(resume_consumer_fixture::hook_calls == 1 && resume_consumer_fixture::predicate_calls == 1);
+    resume_consumer_fixture::reject_value = false;
+}
+fn encode_variant(value: resume_consumer_fixture::Event..&, expected: const u8[:], callbacks: u64) {
+    reset_counts();
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@EVENT_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var suspensions: u64 = 0;
+    loop {
+        let result = goose_wire_generated::@@EVENT_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result != goose_wire_stream::DrainStatus.Error && ws.path.len == 0 && ws.accounting.model_tokens == 0);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        suspensions++;
+        sink.allow = true;
+    }
+    assert(suspensions > 1 && sink.bytes == expected && ws.accounting.scratch_bytes == 0);
+    assert(resume_consumer_fixture::hook_calls == callbacks && resume_consumer_fixture::predicate_calls == callbacks);
+}
+fn positional_variants() {
+    var wrapped: resume_consumer_fixture::Event.. = resume_consumer_fixture::Event.New { value: sample() };
+    encode_variant(wrapped, "{\"New\":{\"child\":{\"wire\":7,\"enabled\":true},\"values\":[1,2,3]}}", 1);
+    var tuple: resume_consumer_fixture::Event.. = resume_consumer_fixture::Event.Tuple { code: 4, items: [5, 6] };
+    encode_variant(tuple, "{\"Tuple\":[4,[5,6]]}", 0);
+    var raw: resume_consumer_fixture::Event.. = resume_consumer_fixture::Event.RawNew { value: sample() };
+    encode_variant(raw, "{\"child\":{\"wire\":7,\"enabled\":true},\"values\":[1,2,3]}", 1);
+    var raw_tuple: resume_consumer_fixture::Event.. = resume_consumer_fixture::Event.RawTuple { code: 4, items: [5, 6] };
+    encode_variant(raw_tuple, "[4,[5,6]]", 0);
+}
+fn decode_splits() {
+    let input = "{\"values\":[1,2,3],\"child\":{\"wire\":7}}";
+    for split in 0..input.len + 1 {
+        reset_counts();
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var state = goose_wire_generated::@@DECODE_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@DECODE_BEGIN@@(state, document, codecws, parsews));
+        let first = goose_wire_generated::@@DECODE_FEED@@(state, input[..split], false, document, codecws, parsews);
+        match first { NeedInput payload => assert(payload.consumed == split as u64), _ => abort("nonfinal exact root published") }
+        assert(resume_consumer_fixture::default_calls == 0);
+        let final = goose_wire_generated::@@DECODE_FEED@@(state, input[split..], true, document, codecws, parsews);
+        match final {
+            Value held => {
+                assert(held.consumed == (input.len - split) as u64 && state.outcomes.len == 1);
+                check_value(held.value);
+                assert(resume_consumer_fixture::default_calls == 1 && document.tokens.len == 0);
+                assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+                // The caller-owned state keeps Value alive after its syntax tape
+                // is reclaimed and reused; Value never borrows parser scratch.
+                assert(goose_wire_workspace::reset(parsews));
+                assert(goose_wire_json::parse_document("{\"different\":[99]}", document, parsews));
+                check_value(held.value);
+                assert(resume_consumer_fixture::default_calls == 1);
+            },
+            Error failure => abort(failure.error.detail),
+            _ => abort("final root suspended"),
+        }
+        assert(resume_consumer_fixture::hook_calls == 0 && resume_consumer_fixture::predicate_calls == 0);
+    }
+}
+fn check_choice(value: resume_consumer_fixture::Choice..&) {
+    match value { Text item => assert(item.b.bytes == "owned"), _ => abort("untagged text candidate changed") }
+}
+fn untagged_owned_splits() {
+    let input = "{\"b\":\"o\\u0077ned\"}";
+    for split in 0..input.len + 1 {
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var state = goose_wire_generated::@@CHOICE_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@CHOICE_BEGIN@@(state, document, codecws, parsews));
+        let first = goose_wire_generated::@@CHOICE_FEED@@(state, input[..split], false, document, codecws, parsews);
+        match first { NeedInput item => assert(item.consumed == split as u64), _ => abort("nonfinal untagged value published") }
+        let result = goose_wire_generated::@@CHOICE_FEED@@(state, input[split..], true, document, codecws, parsews);
+        match result {
+            Value held => {
+                check_choice(held.value);
+                assert(document.tokens.len == 0 && state.outcomes.len == 1);
+                assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+                assert(goose_wire_workspace::reset(parsews));
+                assert(goose_wire_json::parse_document("\"replacement\"", document, parsews));
+                check_choice(held.value);
+            },
+            Error failed => abort(failed.error.detail),
+            _ => abort("final untagged root suspended"),
+        }
+    }
+}
+fn cancel_decoder() {
+    reset_counts();
+    var parser = goose_wire_json::Parser {};
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var state = goose_wire_generated::@@DECODE_STATE@@<goose_wire_json::Parser> { parser: parser };
+    assert(goose_wire_generated::@@DECODE_BEGIN@@(state, document, codecws, parsews));
+    let result = goose_wire_generated::@@DECODE_FEED@@(state, "{\"child\":{", false, document, codecws, parsews);
+    match result { NeedInput => {}, _ => abort("unfinished object published") }
+    assert(!goose_wire_generated::@@DECODE_CANCEL@@(state, document, codecws, parsews));
+    assert(state.state == goose_wire_model::State.Cancelled && parsews.error.category == goose_wire_error::Category.Cancelled);
+    assert(document.tokens.len == 0 && parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+    assert(resume_consumer_fixture::default_calls == 0);
+}
+fn wrong_decode_roots() {
+    for wrong_document in [false, true] {
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var unrelated_document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var unrelated_codecws = goose_wire_workspace::DecodeWorkspace {};
+        var state = goose_wire_generated::@@DECODE_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@DECODE_BEGIN@@(state, document, codecws, parsews));
+        let first = goose_wire_generated::@@DECODE_FEED@@(state, "{\"child\":{", false, document, codecws, parsews);
+        match first { NeedInput => {}, _ => abort("unfinished owner fixture published") }
+        let scratch = parsews.accounting.scratch_bytes;
+        assert(scratch != 0 && state.outcomes.len == 0);
+        if wrong_document {
+            let rejected = goose_wire_generated::@@DECODE_FEED@@(state, "", true, unrelated_document, codecws, parsews);
+            match rejected { Error failed => assert(failed.error.category == goose_wire_error::Category.APIState), _ => abort("unrelated syntax document accepted") }
+        } else {
+            let rejected = goose_wire_generated::@@DECODE_FEED@@(state, "", true, document, unrelated_codecws, parsews);
+            match rejected { Error failed => assert(failed.error.category == goose_wire_error::Category.APIState), _ => abort("unrelated codec workspace accepted") }
+        }
+        assert(parsews.accounting.scratch_bytes == scratch && state.outcomes.len == 0 && state.state == goose_wire_model::State.Suspended);
+        assert(!goose_wire_generated::@@DECODE_CANCEL@@(state, document, codecws, parsews));
+        assert(parsews.error.category == goose_wire_error::Category.APIState && parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0);
+        assert(document.tokens.len == 0 && state.outcomes.len == 1 && unrelated_document.tokens.len == 0);
+    }
+}
+fn check_borrowed(value: resume_consumer_fixture::BorrowedRecord&) {
+    assert(value.child.text == "C" && value.child.number == 0 && value.enabled && value.items.len == 2);
+    for &item, index in value.items {
+        if index == 0 { assert(item.text == "Ada"); }
+        else { assert(item.text == "B"); }
+    }
+}
+fn encode_borrowed_input(value: resume_consumer_fixture::BorrowedRecord&) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@BORROWED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var suspensions: u64 = 0;
+    loop {
+        let result = goose_wire_generated::@@BORROWED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+        assert(value.child.text == "C" && value.items.len == 2);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        suspensions++;
+        sink.allow = true;
+    }
+    assert(suspensions > 2 && sink.bytes == "{\"child\":{\"text\":\"C\",\"number\":0},\"items\":[{\"text\":\"Ada\",\"number\":0},{\"text\":\"B\",\"number\":0}],\"enabled\":true}");
+    assert(state.flags.len == 0 && state.names.len == 0 && state.name_bytes.len == 0 && ws.accounting.scratch_bytes == 0);
+    // The same frozen input remains usable while a second state cancels and
+    // reclaims every scratch buffer after a real output suspension.
+    var cancelled_encoder = goose_wire_direct_json::Encoder {};
+    var cancelled_ws = goose_wire_workspace::DecodeWorkspace {};
+    var blocked = Sink {};
+    var blocked_lease = goose_wire_stream::SinkLease<Sink> { state: blocked };
+    var cancelled = goose_wire_generated::@@BORROWED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    assert(goose_wire_generated::@@BORROWED_ENCODE_RESUME@@(cancelled, cancelled_encoder, cancelled_ws, blocked_lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.NeedOutput);
+    assert(!goose_wire_generated::@@BORROWED_CANCEL_ENCODE@@(cancelled, cancelled_encoder, cancelled_ws));
+    assert(value.child.text == "C" && value.items.len == 2 && cancelled_ws.error.category == goose_wire_error::Category.Cancelled);
+    assert(cancelled.flags.len == 0 && cancelled.names.len == 0 && cancelled.name_bytes.len == 0 && cancelled_ws.accounting.scratch_bytes == 0);
+}
+fn borrowed_splits() {
+    let input = "{\"items\":[{\"text\":\"A\\u0064a\"},{\"text\":\"B\"}],\"child\":{\"text\":\"C\"}}";
+    for split in 0..input.len + 1 {
+        reset_counts();
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var state = goose_wire_generated::@@BORROWED_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@BORROWED_BEGIN@@(state, document, codecws, retained, parsews));
+        let first = goose_wire_generated::@@BORROWED_FEED@@(state, input[..split], false, document, codecws, retained, parsews);
+        match first { NeedInput part => assert(part.consumed == split as u64), _ => abort("borrowed nonfinal root published") }
+        assert(resume_consumer_fixture::default_calls == 0 && retained.used == 0);
+        let final = goose_wire_generated::@@BORROWED_FEED@@(state, input[split..], true, document, codecws, retained, parsews);
+        match final { Value value => check_borrowed(value.value), Error failure => abort(failure.error.detail), _ => abort("borrowed final root suspended") }
+        assert(retained.used == 5 && resume_consumer_fixture::default_calls == 1);
+        let repeated = goose_wire_generated::@@BORROWED_FEED@@(state, "", true, document, codecws, retained, parsews);
+        match repeated {
+            Value held => {
+                assert(held.consumed == 0 && state.outcomes.len == 1 && retained.used == 5);
+                assert(goose_wire_tape::reset(document, parsews));
+                assert(goose_wire_workspace::reset(parsews));
+                assert(goose_wire_json::parse_document("\"replacement\"", document, parsews));
+                check_borrowed(held.value);
+                encode_borrowed_input(held.value);
+                assert(resume_consumer_fixture::default_calls == 1);
+            },
+            _ => abort("cached borrowed value changed"),
+        }
+        assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+    }
+}
+fn expired_retained_owner() {
+    reset_counts();
+    var parser = goose_wire_json::Parser {};
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var state = goose_wire_generated::@@BORROWED_STATE@@<goose_wire_json::Parser> { parser: parser };
+    assert(goose_wire_generated::@@BORROWED_BEGIN@@(state, document, codecws, retained, parsews));
+    let first = goose_wire_generated::@@BORROWED_FEED@@(state, "{\"child\":{", false, document, codecws, retained, parsews);
+    match first { NeedInput => {}, _ => abort("partial borrowed root published") }
+    goose_wire_borrowed::retire(retained);
+    let rejected = goose_wire_generated::@@BORROWED_FEED@@(state, "", true, document, codecws, retained, parsews);
+    match rejected { Error failure => assert(failure.consumed == 0 && failure.error.category == goose_wire_error::Category.APIState), _ => abort("expired retained owner accepted") }
+    assert(!goose_wire_generated::@@BORROWED_CANCEL@@(state, document, codecws, retained, parsews));
+    assert(parsews.error.category == goose_wire_error::Category.APIState && parsews.accounting.scratch_bytes == 0);
+    assert(document.tokens.len == 0 && retained.used == 0 && resume_consumer_fixture::default_calls == 0);
+}
+fn wrong_retained_owner() {
+    for cancelling in [false, true] {
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var unrelated = goose_wire_borrowed::RetainedTextOwner {};
+        var state = goose_wire_generated::@@BORROWED_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@BORROWED_BEGIN@@(state, document, codecws, retained, parsews));
+        let first = goose_wire_generated::@@BORROWED_FEED@@(state, "{\"child\":{", false, document, codecws, retained, parsews);
+        match first { NeedInput => {}, _ => abort("partial retained-owner fixture published") }
+        let scratch = parsews.accounting.scratch_bytes;
+        assert(scratch != 0);
+        if cancelling {
+            assert(!goose_wire_generated::@@BORROWED_CANCEL@@(state, document, codecws, unrelated, parsews));
+        } else {
+            let rejected = goose_wire_generated::@@BORROWED_FEED@@(state, "", true, document, codecws, unrelated, parsews);
+            match rejected { Error failed => assert(failed.error.category == goose_wire_error::Category.APIState), _ => abort("unrelated retained owner accepted") }
+        }
+        assert(parsews.error.category == goose_wire_error::Category.APIState && state.state == goose_wire_model::State.Suspended);
+        assert(parsews.accounting.scratch_bytes == scratch && state.outcomes.len == 0);
+        assert(!goose_wire_generated::@@BORROWED_CANCEL@@(state, document, codecws, retained, parsews));
+        assert(parsews.error.category == goose_wire_error::Category.APIState && parsews.accounting.scratch_bytes == 0);
+        assert(document.tokens.len == 0 && retained.used == 0 && unrelated.used == 0);
+    }
+}
+fn atomic_sequence() {
+    for scenario in 4 {
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var ws = goose_wire_workspace::DecodeWorkspace {}; var codec = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var state = goose_wire_generated::@@ARRAY_STATE@@<goose_wire_json::Parser> { parser: parser };
+        if scenario == 3 { codec.limits.scratch_bytes = 0; }
+        assert(goose_wire_generated::@@ARRAY_BEGIN@@(state, document, codec, retained, ws));
+        let first = goose_wire_generated::@@ARRAY_FEED@@(state, "[{\"text\":\"Ada\"},{\"text\":\"B", false, document, codec, retained, ws);
+        if scenario == 3 {
+            match first { Error e => assert(e.error.category == goose_wire_error::Category.LimitExceeded), _ => abort("slot growth exceeded scratch") }
+        } else {
+            match first { NeedInput p => assert(p.consumed > 0), _ => abort("published unfinished array") }
+            assert(codec.slots.len == 1 && codec.slots[0].start == 1 && codec.slots[0].end == 4);
+            assert(state.outcomes.len == 0 && retained.used == 0 && !document.published);
+            if scenario == 1 {
+                assert(!goose_wire_generated::@@ARRAY_CANCEL@@(state, document, codec, retained, ws));
+                assert(ws.error.category == goose_wire_error::Category.Cancelled);
+            } else {
+                let last = goose_wire_generated::@@ARRAY_FEED@@(state, if scenario == 0 { "\"}]" } else { "\"}," }, true, document, codec, retained, ws);
+                match last {
+                    Value v => assert(scenario == 0 && v.value.len == 2 && v.value[0].text == "Ada" && v.value[1].text == "B"),
+                    Error e => assert(scenario == 2 && e.error.category == goose_wire_error::Category.UnexpectedEnd),
+                    _ => abort("final array suspended"),
+                }
+            }
+        }
+        assert(codec.slots.len == 0 && codec.accounting.scratch_bytes == 0 && ws.accounting.scratch_bytes == 0);
+        if scenario != 0 { assert(retained.used == 0 && document.tokens.len == 0); }
+    }
+}
+root struct BorrowedCollector { items: resume_consumer_fixture::BorrowedChild[>..] = [] }
+fn collect_borrowed(state: BorrowedCollector&, value: resume_consumer_fixture::BorrowedChild, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    state.items.push(value);
+    true
+}
+fn borrowed_prefix_splits() {
+    let input = "[{\"text\":\"A\\u0064a\"},{\"text\":\"B\"}]";
+    for split in 0..input.len + 1 {
+        var visitor = goose_wire_json_items::Visitor {};
+        var parserdoc = goose_wire_tape::DocumentOwner {};
+        var itemdoc = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var itemws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var state = BorrowedCollector {};
+        assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+        let first = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(visitor, input[..split], false, parserdoc, parsews, itemdoc, itemws, retained, state, collect_borrowed);
+        assert(first.status == goose_wire_json_items::Status.NeedInput && first.consumed == split as u64);
+        let final = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(visitor, input[split..], true, parserdoc, parsews, itemdoc, itemws, retained, state, collect_borrowed);
+        assert(final.status == goose_wire_json_items::Status.ValueComplete && final.count == 2 && state.items.len == 2);
+        for &item, index in state.items {
+            if index == 0 { assert(item.text == "Ada"); }
+            else { assert(item.text == "B"); }
+        }
+        assert(retained.used == 4 && parsews.accounting.result_bytes == 4);
+        assert(parsews.accounting.scratch_bytes == 0 && parserdoc.tokens.len == 0 && itemdoc.tokens.len == 0);
+    }
+}
+fn borrowed_prefix_failure() {
+    var visitor = goose_wire_json_items::Visitor {};
+    var parserdoc = goose_wire_tape::DocumentOwner {};
+    var itemdoc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var itemws = goose_wire_workspace::DecodeWorkspace {};
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var state = BorrowedCollector {};
+    assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+    let result = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(visitor, "[{\"text\":\"Ada\",\"number\":999}]", true, parserdoc, parsews, itemdoc, itemws, retained, state, collect_borrowed);
+    assert(result.status == goose_wire_json_items::Status.Error && result.count == 1 && state.items.len == 0);
+    assert(parsews.error.category == goose_wire_error::Category.Range && retained.used == 0 && retained.current_ticket == 0);
+    assert(parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0);
+    assert(parsews.error.path.len == 2 && parsews.error.path[0].kind == goose_wire_error::SegmentKind.Index);
+    assert(parsews.error.path[1].excerpt == "number");
+}
+fn retained_constructor_splits() {
+    let input = "{\"text\":\"A\\u0064a\"}";
+    for split in 0..input.len + 1 {
+        reset_counts();
+        var parser = goose_wire_json::Parser {};
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var target = resume_consumer_fixture::OwnedTarget {};
+        var state = goose_wire_generated::@@TARGET_STATE@@<goose_wire_json::Parser> { parser: parser, target: target };
+        assert(goose_wire_generated::@@TARGET_BEGIN@@(state, document, codecws, retained, parsews));
+        let first = goose_wire_generated::@@TARGET_FEED@@(state, input[..split], false, document, codecws, retained, parsews);
+        match first { NeedInput => {}, _ => abort("constructor ran before final") }
+        assert(resume_consumer_fixture::constructor_calls == 0 && target.bytes.len == 0);
+        let final = goose_wire_generated::@@TARGET_FEED@@(state, input[split..], true, document, codecws, retained, parsews);
+        match final { Value value => assert(value.value.bytes == "Ada"), Error failure => abort(failure.error.detail), _ => abort("constructor suspended at final") }
+        assert(resume_consumer_fixture::constructor_calls == 1 && retained.used == 0);
+        let repeated = goose_wire_generated::@@TARGET_FEED@@(state, "", true, document, codecws, retained, parsews);
+        match repeated { Value value => assert(value.value.bytes == "Ada"), _ => abort("cached constructor changed") }
+        assert(resume_consumer_fixture::constructor_calls == 1 && target.bytes == "Ada");
+        assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+    }
+}
+fn retained_constructor_failure() {
+    reset_counts();
+    resume_consumer_fixture::reject_constructor = true;
+    var parser = goose_wire_json::Parser {};
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var target = resume_consumer_fixture::OwnedTarget {};
+    var state = goose_wire_generated::@@TARGET_STATE@@<goose_wire_json::Parser> { parser: parser, target: target };
+    assert(goose_wire_generated::@@TARGET_BEGIN@@(state, document, codecws, retained, parsews));
+    let result = goose_wire_generated::@@TARGET_FEED@@(state, "{\"text\":\"A\\u0064a\"}", true, document, codecws, retained, parsews);
+    match result { Error failed => assert(failed.error.category == goose_wire_error::Category.Conversion), _ => abort("rejecting constructor published completion") }
+    assert(resume_consumer_fixture::constructor_calls == 1 && target.bytes == "Ada" && retained.used == 0);
+    assert(parsews.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0 && codecws.accounting.result_components.decoded_text == 0);
+}
+fn retained_constructor_borrowing_target() {
+    for rejecting in [false, true] {
+        reset_counts();
+        resume_consumer_fixture::reject_constructor = rejecting;
+        var document = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var target = resume_consumer_fixture::BorrowingTarget {};
+        assert(goose_wire_json::parse_document("{\"text\":\"A\\u0064a\"}", document, parsews));
+        let result = goose_wire_generated::@@BORROWING_TARGET_DECODE@@(goose_wire_tape::root(document), target, retained, codecws);
+        match result {
+            Value => assert(!rejecting),
+            Error failed => assert(rejecting && failed.error.category == goose_wire_error::Category.Conversion),
+        }
+        assert(resume_consumer_fixture::constructor_calls == 1 && target.text == "Ada" && retained.used == 3);
+        assert(goose_wire_tape::reset(document, parsews));
+        assert(target.text == "Ada" && codecws.accounting.scratch_bytes == 0);
+    }
+}
+fn collect_then_reject(state: BorrowedCollector&, value: resume_consumer_fixture::BorrowedChild, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    state.items.push(value);
+    false
+}
+fn borrowed_prefix_rejection_keeps_value() {
+    var visitor = goose_wire_json_items::Visitor {};
+    var parserdoc = goose_wire_tape::DocumentOwner {};
+    var itemdoc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var itemws = goose_wire_workspace::DecodeWorkspace {};
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var state = BorrowedCollector {};
+    assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+    let result = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(visitor, "[{\"text\":\"Ada\"}]", true, parserdoc, parsews, itemdoc, itemws, retained, state, collect_then_reject);
+    assert(result.status == goose_wire_json_items::Status.Error && result.count == 1 && state.items.len == 1);
+    assert(parsews.error.category == goose_wire_error::Category.Conversion && retained.used == 3 && retained.current_ticket == 0);
+    assert(parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 3);
+    for &item in state.items { assert(item.text == "Ada"); }
+    var next_visitor = goose_wire_json_items::Visitor {};
+    var next_parserdoc = goose_wire_tape::DocumentOwner {};
+    var next_itemdoc = goose_wire_tape::DocumentOwner {};
+    var next_parsews = goose_wire_workspace::DecodeWorkspace {};
+    var next_itemws = goose_wire_workspace::DecodeWorkspace {};
+    var next_state = BorrowedCollector {};
+    assert(goose_wire_json_items::begin(next_visitor, next_parserdoc, next_parsews));
+    let next = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(next_visitor, "[{\"text\":\"B\"}]", true, next_parserdoc, next_parsews, next_itemdoc, next_itemws, retained, next_state, collect_borrowed);
+    assert(next.status == goose_wire_json_items::Status.ValueComplete && retained.used == 4);
+    for &item in state.items { assert(item.text == "Ada"); }
+    for &item in next_state.items { assert(item.text == "B"); }
+}
+fn borrowed_prefix_rejects_open_ancestor() {
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var transaction_ws = goose_wire_workspace::DecodeWorkspace {};
+    let context = goose_wire_borrowed::Context.Retained { retained, retained.identity, retained.epoch };
+    let mark, marked = goose_wire_borrowed::checkpoint(context, transaction_ws);
+    assert(marked);
+    var visitor = goose_wire_json_items::Visitor {};
+    var parserdoc = goose_wire_tape::DocumentOwner {};
+    var itemdoc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var itemws = goose_wire_workspace::DecodeWorkspace {};
+    var state = BorrowedCollector {};
+    assert(goose_wire_json_items::begin(visitor, parserdoc, parsews));
+    let result = goose_wire_generated::@@BORROWED_ITEMS_FEED@@(visitor, "[{\"text\":\"Ada\"}]", true, parserdoc, parsews, itemdoc, itemws, retained, state, collect_borrowed);
+    assert(result.status == goose_wire_json_items::Status.Error && state.items.len == 0);
+    assert(parsews.error.category == goose_wire_error::Category.APIState && retained.used == 0 && retained.current_ticket == mark.ticket);
+    assert(parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0);
+    assert(goose_wire_borrowed::rollback(context, mark, transaction_ws) && retained.current_ticket == 0);
+}
+fn codec_error_precedes_document_cleanup() {
+    var parser = goose_wire_json::Parser {};
+    // Begin and publication both invalidate builder references. Exhaust the
+    // epoch at cleanup, not before the typed decoder can report its error.
+    var document = goose_wire_tape::DocumentOwner { epoch: 0xFFFFFFFFFFFFFFFD };
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    var state = goose_wire_generated::@@DECODE_STATE@@<goose_wire_json::Parser> { parser: parser };
+    assert(goose_wire_generated::@@DECODE_BEGIN@@(state, document, codecws, parsews));
+    let result = goose_wire_generated::@@DECODE_FEED@@(state, "{\"child\":{\"wire\":70000,\"enabled\":true},\"values\":[1,2,3]}", true, document, codecws, parsews);
+    match result { Error failure => assert(failure.error.category == goose_wire_error::Category.Range), _ => abort("model error replaced by cleanup error") }
+    assert(document.retired && parsews.error.category == goose_wire_error::Category.APIState);
+    assert(codecws.error.category == goose_wire_error::Category.Range && codecws.accounting.scratch_bytes == 0);
+    assert(goose_wire_tape::truncate(document, parsews, 0, 0, 0));
+}
+fn encode_captured_owned(value: capture_fixture::Owned&, expected: const u8[:], collision: bool = false, require_replay: bool = false) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@CAPTURE_OWNED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    capture_fixture::predicates = 0;
+    var replay_suspended = false;
+    loop {
+        let result = goose_wire_generated::@@CAPTURE_OWNED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(ws.path.len == 0 && ws.accounting.model_tokens == 0 && capture_fixture::predicates == 1);
+        if collision {
+            assert(result == goose_wire_stream::DrainStatus.Error && ws.error.category == goose_wire_error::Category.DuplicateField);
+            assert(sink.bytes.len == 0 && ws.error.path.len == 2 && ws.error.path[0].excerpt == "extras" && ws.error.path[1].excerpt == "wire");
+            break;
+        }
+        if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        for &frame in state.frames { if frame.kind == goose_wire_generated::ResumeKind.Replay { replay_suspended = true; } }
+        sink.allow = true;
+    }
+    assert(ws.accounting.scratch_bytes == 0 && state.frames.len == 0);
+    if !collision { assert(sink.bytes == expected && (!require_replay || replay_suspended)); }
+}
+fn encode_captured_bag(value: goose_wire_capture::OwnedMembers&) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@CAPTURE_BAG_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var replay_suspended = false;
+    loop {
+        let result = goose_wire_generated::@@CAPTURE_BAG_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+        assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        for &frame in state.frames { if frame.kind == goose_wire_generated::ResumeKind.Replay { replay_suspended = true; } }
+        sink.allow = true;
+    }
+    assert(sink.bytes == "{\"extra\":{\"nested\":[1,{\"flag\":true}]},\"later\":[null,\"x\"]}");
+    assert(replay_suspended && ws.accounting.scratch_bytes == 0);
+}
+fn cancel_captured_replay(value: capture_fixture::Owned&) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@CAPTURE_OWNED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    capture_fixture::predicates = 0;
+    loop {
+        let result = goose_wire_generated::@@CAPTURE_OWNED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        assert(result == goose_wire_stream::DrainStatus.NeedOutput && ws.path.len == 0);
+        var replay = false;
+        for &frame in state.frames { if frame.kind == goose_wire_generated::ResumeKind.Replay { replay = true; } }
+        if replay {
+            assert(!goose_wire_generated::@@CAPTURE_OWNED_CANCEL_ENCODE@@(state, encoder, ws));
+            assert(ws.error.category == goose_wire_error::Category.Cancelled && ws.accounting.scratch_bytes == 0 && state.frames.len == 0);
+            assert(capture_fixture::predicates == 1 && ws.accounting.model_tokens == 0);
+            return;
+        }
+        sink.allow = true;
+    }
+}
+fn captured_owned_cases() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document("{\"id\":7,\"extra\":{\"nested\":[1,{\"flag\":true}]},\"later\":[null,\"x\"]}", doc, parsews));
+    let decoded = capture_decode_Owned(goose_wire_tape::root(doc), codecws);
+    match decoded {
+        Value value => {
+            encode_captured_owned(value.value, "{\"extra\":{\"nested\":[1,{\"flag\":true}]},\"later\":[null,\"x\"],\"wire\":7}", false, true);
+            encode_captured_bag(value.value.extras);
+            cancel_captured_replay(value.value);
+        },
+        Error failure => abort(failure.error.detail),
+    }
+}
+fn captured_collision_cases() {
+    for id in [0, 7] {
+        var doc = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        assert(goose_wire_json::parse_document(if id == 0 { "{\"id\":0,\"wire\":9}" } else { "{\"id\":7,\"wire\":9}" }, doc, parsews));
+        let decoded = capture_decode_Owned(goose_wire_tape::root(doc), codecws);
+        match decoded { Value value => encode_captured_owned(value.value, "{\"wire\":9}", id != 0), Error failure => abort(failure.error.detail) }
+    }
+}
+fn captured_flattened_case() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document("{\"id\":1,\"known\":3,\"z\":{\"a\":[1,2]}}", doc, parsews));
+    let decoded = capture_decode_Nested(goose_wire_tape::root(doc), codecws);
+    match decoded {
+        Value value => {
+            var encoder = goose_wire_direct_json::Encoder {};
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            var sink = Sink { allow: true };
+            var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+            var state = goose_wire_generated::@@CAPTURE_NESTED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value.value };
+            loop {
+                let result = goose_wire_generated::@@CAPTURE_NESTED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+                if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+                assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+                if result == goose_wire_stream::DrainStatus.Complete { break; }
+                sink.allow = true;
+            }
+            assert(sink.bytes == "{\"id\":1,\"z\":{\"a\":[1,2]},\"known\":3}" && ws.accounting.scratch_bytes == 0);
+        },
+        Error failure => abort(failure.error.detail),
+    }
+}
+fn captured_external_case() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document("{\"Item\":{\"id\":1,\"z\":{\"deep\":[1,2]}}}", doc, parsews));
+    let decoded = capture_decode_External(goose_wire_tape::root(doc), codecws);
+    match decoded {
+        Value value => {
+            var encoder = goose_wire_direct_json::Encoder {};
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            var sink = Sink { allow: true };
+            var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+            var state = goose_wire_generated::@@CAPTURE_EXTERNAL_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value.value };
+            loop {
+                let result = goose_wire_generated::@@CAPTURE_EXTERNAL_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+                if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+                assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+                if result == goose_wire_stream::DrainStatus.Complete { break; }
+                sink.allow = true;
+            }
+            assert(sink.bytes == "{\"Item\":{\"id\":1,\"z\":{\"deep\":[1,2]}}}" && ws.accounting.scratch_bytes == 0);
+        },
+        Error failure => abort(failure.error.detail),
+    }
+}
+fn captured_tagged_case() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var codecws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document("{\"kind\":\"Item\",\"id\":1,\"z\":{\"deep\":[1,2]}}", doc, parsews));
+    let decoded = capture_decode_Tagged(goose_wire_tape::root(doc), codecws);
+    match decoded {
+        Value value => {
+            var encoder = goose_wire_direct_json::Encoder {};
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            var sink = Sink { allow: true };
+            var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+            var state = goose_wire_generated::@@CAPTURE_TAGGED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value.value };
+            loop {
+                let result = goose_wire_generated::@@CAPTURE_TAGGED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+                if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+                assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+                if result == goose_wire_stream::DrainStatus.Complete { break; }
+                sink.allow = true;
+            }
+            assert(sink.bytes == "{\"kind\":\"Item\",\"id\":1,\"z\":{\"deep\":[1,2]}}" && ws.accounting.scratch_bytes == 0);
+        },
+        Error failure => abort(failure.error.detail),
+    }
+}
+fn captured_borrowed_splits() {
+    let input = "{\"id\":2,\"x\":{\"deep\":[true,false]}}";
+    for split in 0..input.len + 1 {
+        var parser = goose_wire_json::Parser {};
+        var doc = goose_wire_tape::DocumentOwner {};
+        var parsews = goose_wire_workspace::DecodeWorkspace {};
+        var codecws = goose_wire_workspace::DecodeWorkspace {};
+        var retained = goose_wire_borrowed::RetainedTextOwner {};
+        var decoded = goose_wire_generated::@@CAPTURE_BORROWED_DECODE_STATE@@<goose_wire_json::Parser> { parser: parser };
+        assert(goose_wire_generated::@@CAPTURE_BORROWED_BEGIN@@(decoded, doc, codecws, retained, parsews));
+        let first = goose_wire_generated::@@CAPTURE_BORROWED_FEED@@(decoded, input[..split], false, doc, codecws, retained, parsews);
+        match first { NeedInput => {}, _ => abort("captured borrowed root published before final") }
+        let final = goose_wire_generated::@@CAPTURE_BORROWED_FEED@@(decoded, input[split..], true, doc, codecws, retained, parsews);
+        match final {
+            Value held => {
+                assert(retained.used == 1 && goose_wire_tape::reset(doc, parsews));
+                var encoder = goose_wire_direct_json::Encoder {};
+                var ws = goose_wire_workspace::DecodeWorkspace {};
+                var sink = Sink { allow: true };
+                var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+                var state = goose_wire_generated::@@CAPTURE_BORROWED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: held.value };
+                loop {
+                    let result = goose_wire_generated::@@CAPTURE_BORROWED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+                    if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+                    assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+                    if result == goose_wire_stream::DrainStatus.Complete { break; }
+                    sink.allow = true;
+                }
+                assert(sink.bytes == input && ws.accounting.scratch_bytes == 0 && codecws.accounting.scratch_bytes == 0);
+            },
+            Error failure => abort(failure.error.detail),
+            _ => abort("captured borrowed final root suspended"),
+        }
+    }
+}
+fn encode_flat_enum(value: flatten_enum_fixture::Captured&, expected: const u8[:]) {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var sink = Sink { allow: true };
+    var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+    var state = goose_wire_generated::@@FLAT_ENUM_CAPTURED_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+    var suspensions: u64 = 0;
+    loop {
+        let result = goose_wire_generated::@@FLAT_ENUM_CAPTURED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+        if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+        assert(ws.path.len == 0 && ws.accounting.model_tokens == 0);
+        if result == goose_wire_stream::DrainStatus.Complete { break; }
+        suspensions++;
+        sink.allow = true;
+    }
+    assert(suspensions > 2 && sink.bytes == expected && ws.accounting.scratch_bytes == 0);
+}
+fn flattened_enum_frames() {
+    var item = flatten_enum_fixture::Captured {
+        extras: goose_wire_capture::OwnedMembers { entries: [] },
+        event: flatten_enum_fixture::Event.Item { label_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("x") } },
+        detail: flatten_enum_fixture::Detail { title: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("d") } }
+    };
+    encode_flat_enum(item, "{\"kind\":\"item\",\"labelText\":\"x\",\"title\":\"d\"}");
+    var pair = flatten_enum_fixture::Captured {
+        extras: goose_wire_capture::OwnedMembers { entries: [] },
+        event: flatten_enum_fixture::Event.Pair { left_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("l") }, right_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("r") } },
+        detail: flatten_enum_fixture::Detail { title: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("d") } }
+    };
+    encode_flat_enum(pair, "{\"kind\":\"pair\",\"leftText\":\"l\",\"rightText\":\"r\",\"title\":\"d\"}");
+    var unit = flatten_enum_fixture::Captured {
+        extras: goose_wire_capture::OwnedMembers { entries: [] },
+        event: flatten_enum_fixture::Event.Ready,
+        detail: flatten_enum_fixture::Detail { title: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("d") } }
+    };
+    encode_flat_enum(unit, "{\"kind\":\"ready\",\"title\":\"d\"}");
+    var other = flatten_enum_fixture::Captured {
+        extras: goose_wire_capture::OwnedMembers { entries: [] },
+        event: flatten_enum_fixture::Event.Unknown,
+        detail: flatten_enum_fixture::Detail { title: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("d") } }
+    };
+    encode_flat_enum(other, "{\"kind\":\"Unknown\",\"title\":\"d\"}");
+}
+fn flattened_enum_cached_predicates() {
+    for present in [false, true] {
+        var value = flatten_enum_fixture::Collision {
+            event: flatten_enum_fixture::Event.Item { label_text: goose_wire_model::Text { bytes: flatten_enum_fixture::copied("x") } },
+            label_text: goose_wire_model::Text { bytes: if present { flatten_enum_fixture::copied("collision") } else { [] } }
+        };
+        var encoder = goose_wire_direct_json::Encoder {};
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var sink = Sink { allow: true };
+        var lease = goose_wire_stream::SinkLease<Sink> { state: sink };
+        var state = goose_wire_generated::@@FLAT_ENUM_COLLISION_ENCODE_STATE@@<goose_wire_direct_json::Encoder> { value: value };
+        flatten_enum_fixture::predicates = 0;
+        loop {
+            let result = goose_wire_generated::@@FLAT_ENUM_COLLISION_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
+            assert(flatten_enum_fixture::predicates == 1 && ws.path.len == 0);
+            if present {
+                assert(result == goose_wire_stream::DrainStatus.Error && ws.error.category == goose_wire_error::Category.DuplicateField && sink.bytes.len == 0);
+                break;
+            }
+            if result == goose_wire_stream::DrainStatus.Error { abort(ws.error.detail); }
+            if result == goose_wire_stream::DrainStatus.Complete { break; }
+            sink.allow = true;
+        }
+        assert(ws.accounting.scratch_bytes == 0 && ws.accounting.model_tokens == 0);
+        if !present { assert(sink.bytes == "{\"kind\":\"item\",\"labelText\":\"x\"}"); }
+    }
+}
+fn main() {
+    encode_record();
+    cancel_encoder();
+    wrong_encoder_roots();
+    owned_failure_path();
+    positional_variants();
+    decode_splits();
+    atomic_sequence();
+    untagged_owned_splits();
+    cancel_decoder();
+    wrong_decode_roots();
+    borrowed_splits();
+    expired_retained_owner();
+    wrong_retained_owner();
+    borrowed_prefix_splits();
+    borrowed_prefix_failure();
+    borrowed_prefix_rejection_keeps_value();
+    borrowed_prefix_rejects_open_ancestor();
+    retained_constructor_splits();
+    retained_constructor_failure();
+    retained_constructor_borrowing_target();
+    codec_error_precedes_document_cleanup();
+    captured_owned_cases();
+    captured_collision_cases();
+    captured_flattened_case();
+    captured_external_case();
+    captured_tagged_case();
+    captured_borrowed_splits();
+    flattened_enum_frames();
+    flattened_enum_cached_predicates();
+}

@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "module": "msgspec",
+  "requirement": "msgspec==0.22.0",
+  "version": "0.22.0",
+  "distribution": {
+    "filename": "msgspec-0.22.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/63/ba/a8d390d5bd4c7d9ccde87c95cf071ada934cc9ca2c6af4d3d50b38f2d718/msgspec-0.22.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+    "sha256": "5e4f7e09cceac7dbf4c0761b8ae7df51c55b5df5e9af7aff2c895aac1ebea015",
+    "hash_source": "pip 26.2.2 installation report download_info.archive_info.hashes.sha256",
+    "python_implementation": "CPython",
+    "python_version": "3.14.10",
+    "platform": "Linux x86_64",
+    "dependencies_installed": [],
+    "installation_command": ".venv/bin/python -m pip install --no-deps --report /tmp/goose-msgspec-install.json msgspec",
+    "reinstall_command": ".venv/bin/python -m pip install --no-deps 'https://files.pythonhosted.org/packages/63/ba/a8d390d5bd4c7d9ccde87c95cf071ada934cc9ca2c6af4d3d50b38f2d718/msgspec-0.22.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl#sha256=5e4f7e09cceac7dbf4c0761b8ae7df51c55b5df5e9af7aff2c895aac1ebea015'"
+  },
+  "source_distribution": {
+    "filename": "msgspec-0.22.0.tar.gz",
+    "url": "https://files.pythonhosted.org/packages/d0/e6/6dcf9306ff3c5e486578f3bf29ed11dfbdbbc2a8bf0caf7e07d392887fda/msgspec-0.22.0.tar.gz",
+    "sha256": "0a13624a4969159fe35d8c2a3d377b2b61bbd8585e327440d5e52725affcce38",
+    "hash_source": "PyPI version JSON and locally downloaded archive sha256sum agree",
+    "metadata_url": "https://pypi.org/pypi/msgspec/0.22.0/json",
+    "homepage": "https://msgspec.dev",
+    "repository": "https://github.com/msgspec/msgspec",
+    "inspection": "Source archive downloaded and extracted under /tmp only; no vendored source or source build"
+  },
+  "license": {
+    "spdx": "BSD-3-Clause",
+    "copyright": "Copyright (c) 2021, Jim Crist-Harif. All rights reserved.",
+    "wheel_path": "msgspec-0.22.0.dist-info/licenses/LICENSE",
+    "source_path": "msgspec-0.22.0/LICENSE",
+    "sha256": "6fde8b6723885e8508808f65ac372feb97d3eee2eab2b91d34d796b75b7ac734"
+  },
+  "invocation": {
+    "policy": ".venv/bin/python bench/reference/msgspec.py policy",
+    "benchmark": ".venv/bin/python bench/reference/msgspec.py <sequence|record|dynamic> <decode|encode> <cold|reused> <input> <iterations> <output> <sample-id>",
+    "format": "JSON only",
+    "sequence": "list[Annotated[int, msgspec.Meta(ge=0)]]; materialize explicitly checks every element <= 18446744073709551615 inside each timed decode because native Meta bounds must fit int64",
+    "record": "msgspec.Struct with required id: Annotated[int, msgspec.Meta(ge=0)] and text: str; materialize explicitly checks id <= 18446744073709551615 inside each timed decode because native Meta bounds must fit int64",
+    "dynamic": "msgspec.json.Decoder(typing.Any, strict=True)"
+  },
+  "official_documentation": [
+    "https://msgspec.dev/api#msgspec.json.Decoder",
+    "https://msgspec.dev/api#msgspec.json.Encoder",
+    "https://msgspec.dev/api#msgspec.json.Encoder.encode_into",
+    "https://msgspec.dev/constraints",
+    "https://msgspec.dev/perf-tips#reuse-encoders-decoders",
+    "https://msgspec.dev/perf-tips#reusing-an-output-buffer",
+    "https://docs.python.org/3.14/library/json.html"
+  ],
+  "algorithms_and_policy_evidence": {
+    "guard": "Python json.loads on explicitly strict UTF-8 decoded text; object_pairs_hook sees decoded names before dictionary construction and rejects duplicate names in every object; parse_constant rejects NaN/Infinity/-Infinity; parse_float rejects overflow to infinity; recursive UTF-8 encoding of decoded keys/strings rejects lone surrogates. Full JSON grammar and trailing-data checks are performed by json.loads. Guard return trees are discarded inside timed decoding.",
+    "materializer": "Second input parse is msgspec.json.Decoder(strict=True), with native nonnegative constraints and explicit timed u64 upper-bound validation of every sequence element and Record.id. strict=True controls type coercion and is not a duplicate-key policy. Struct unknown fields are ignored by msgspec but remain fully checked by the independent guard.",
+    "duplicate_source": "Pinned source src/msgspec/_core.c: json_decode_dict uses PyDict_SetItem without duplicate rejection (lines 18778-18858); json_decode_typeddict likewise explicitly accommodates duplicates (lines 18941-18951).",
+    "unicode_source": "Pinned source src/msgspec/_core.c: json_decode_string uses PyUnicode_DecodeUTF8 (line 17921), escaped UTF-16 surrogate checks at lines 17488-17502; tests/unit/test_json.py tests malformed escaped surrogate pairs (lines 662-678). Guard checks also cover unused fields.",
+    "trailing_source": "Pinned source src/msgspec/_core.c: json_has_trailing_characters permits only JSON whitespace after the root (lines 17289-17299).",
+    "numeric_source": "Pinned source src/msgspec/_core.c rejects infinite float conversion as Number out of range (lines 12320-12325). Independent guard also explicitly rejects finite-grammar literals that overflow float.",
+    "float_encoding": "Pinned src/msgspec/ryu.h write_f64 uses Ryu shortest double formatting and serializes nonfinite floats as null (lines 922-945). The benchmark does not claim native rejection: encode sources can only originate from strict checked JSON, so nonfinite source values never enter the encoder.",
+    "output": "Encoder(order='deterministic') sorts dictionary keys, preserves Record declaration order, emits compact UTF-8 JSON, and writes with encode_into at offset zero. API documentation guarantees logical truncation to the current message without shrinking underlying buffer memory. Output is semantically verified once outside timing against the independently decoded input (projected to required Record fields for typed records); no canonical-byte equivalence is claimed.",
+    "timing": "File reads, source initialization/schema creation, warmup, final verification/reencoding, and file/output JSON writes are outside timed intervals. Each timed decode includes one guard parse plus one msgspec parse and allocates a fresh decoded result. Both storage modes reuse initialized encoder/decoder state. Cold encoding uses a fresh bytearray each operation; reused encoding overwrites a warmed bytearray without calling clear.",
+    "capacity": "Not measured. Capacity fields are null with capacity_available=false. Neither bytearray logical length nor sys.getsizeof is reported as Vec capacity. Payload-copy instrumentation is unavailable and explicitly null.",
+    "parser_passes_per_operation": {
+      "decode": 2,
+      "encode": 0
+    },
+    "checksum": "Sum of serialized result lengths, matching native reference semantics. Decode uses the precomputed serialized source length, then reencodes and verifies the final materialized result once outside timing."
+  }
+}

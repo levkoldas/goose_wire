@@ -1,0 +1,46 @@
+import std;
+import json_format;
+import model;
+import error;
+import workspace;
+import tape;
+import decode;
+
+fn main() {
+    var first_ws = goose_wire_workspace::DecodeWorkspace {};
+    var second_ws = goose_wire_workspace::DecodeWorkspace {};
+    var first_doc = goose_wire_tape::DocumentOwner {};
+    var second_doc = goose_wire_tape::DocumentOwner {};
+    var first = goose_wire_json::Parser {};
+    var second = goose_wire_json::Parser {};
+    assert(goose_wire_json::begin(first, first_doc, first_ws, true));
+    assert(goose_wire_json::begin(second, second_doc, second_ws, true));
+    assert(first_ws.generation == second_ws.generation && first_doc.epoch == second_doc.epoch);
+    assert(first_ws.identity != second_ws.identity && first_doc.identity != second_doc.identity);
+    let invalid = goose_wire_json::feed(first, "1", true, second_doc, second_ws);
+    assert(invalid.consumed == 0 && invalid.status == goose_wire_json::Status.Error);
+    assert(second_ws.error.category == goose_wire_error::Category.APIState);
+    let valid = goose_wire_json::feed(first, "1", true, first_doc, first_ws);
+    assert(valid.status == goose_wire_json::Status.ValueComplete);
+    var cursor_ws = goose_wire_workspace::DecodeWorkspace {};
+    var wrong_ws = goose_wire_workspace::DecodeWorkspace {};
+    let cursor, cursor_ok = goose_wire_decode::make(goose_wire_tape::root(first_doc), cursor_ws);
+    let other, other_ok = goose_wire_decode::make(goose_wire_tape::root(first_doc), wrong_ws);
+    assert(cursor_ok && other_ok && cursor.slot == other.slot && cursor.identity == other.identity);
+    assert(!goose_wire_decode::check(cursor, wrong_ws));
+    assert(wrong_ws.error.category == goose_wire_error::Category.APIState);
+    assert(goose_wire_workspace::reset(cursor_ws));
+    let saved = goose_wire_workspace::mark(cursor_ws);
+    let stale, made = goose_wire_decode::make(goose_wire_tape::root(first_doc), cursor_ws);
+    assert(made && goose_wire_workspace::restore(cursor_ws, saved));
+    let replacement, replaced = goose_wire_decode::make(goose_wire_tape::root(first_doc), cursor_ws);
+    assert(replaced && replacement.slot == stale.slot && replacement.identity != stale.identity);
+    assert(!goose_wire_decode::check(stale, cursor_ws));
+    assert(goose_wire_workspace::reset(first_ws));
+    assert(goose_wire_json::begin(first, first_doc, first_ws, true));
+    first_ws.limits.depth = 1;
+    let changed = goose_wire_json::feed(first, "1", true, first_doc, first_ws);
+    assert(changed.consumed == 0 && changed.status == goose_wire_json::Status.Error);
+    assert(first_ws.error.category == goose_wire_error::Category.APIState);
+    print("owner, workspace, slot-generation and immutable-options checks passed");
+}

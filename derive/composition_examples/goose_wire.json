@@ -1,0 +1,34 @@
+{
+  "formats": ["json", "cbor", "msgpack", "postcard"],
+  "effects": {"composition_fixture::display": "contextual", "composition_fixture::parse": "contextual"},
+  "types": {
+    "composition_fixture::CustomNullable": {
+      "fields": {
+        "value": {"as": {"kind": "optional", "item": {"kind": "display_text", "display": "composition_fixture::display", "parse": "composition_fixture::parse"}}}
+      }
+    },
+    "composition_fixture::KeyPolicy": {
+      "fields": {
+        "dictionary": {"as": {"kind": "map", "key": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}, "value": {"kind": "optional", "item": {"kind": "text_integer", "radix": 16, "plus": false, "leading_zeros": "canonical", "uppercase": false}}}}
+      }
+    },
+    "composition_fixture::Record": {
+      "fields": {
+        "numbers": {"as": {"kind": "sequence", "item": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}}},
+        "optional_bytes": {"as": {"kind": "optional", "item": {"kind": "base64", "alphabet": "standard", "padding": "padded", "item": {"kind": "bytes"}}}},
+        "dictionary": {"as": {"kind": "map", "key": {"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}, "value": {"kind": "optional", "item": {"kind": "text_integer", "radix": 16, "plus": false, "leading_zeros": "canonical", "uppercase": false}}}},
+        "pair": {"as": {"kind": "tuple", "items": [{"kind": "text_integer", "radix": 10, "plus": false, "leading_zeros": "canonical", "uppercase": false}, {"kind": "identity"}]}},
+        "tagged": {"as": {"kind": "tagged_option", "none": "absent", "some": "present", "item": {"kind": "identity"}}},
+        "tagged_nullable": {"as": {"kind": "tagged_option", "none": "absent", "some": "present", "item": {"kind": "optional", "item": {"kind": "identity"}}}},
+        "state": {"as": {"kind": "integer_enum", "discriminants": {"Ready": 7, "Busy": 9, "Other": -1}, "fallback": "Other"}},
+        "strict_state": {"as": {"kind": "integer_enum", "discriminants": {"Ready": 7, "Busy": 9, "Other": -1}}},
+        "fork": {"as": {"kind": "text_or_binary", "text": {"kind": "base64", "alphabet": "url_safe", "padding": "unpadded", "item": {"kind": "bytes"}}, "binary": {"kind": "bytes"}}},
+        "hexadecimal": {"as": {"kind": "hex", "case": "insensitive", "item": {"kind": "bytes"}}},
+        "checked": {"as": {"kind": "checked_numeric", "type": "u8"}},
+        "label": {"as": {"kind": "display_text", "display": "composition_fixture::display", "parse": "composition_fixture::parse"}},
+        "explicit_bytes": {"as": {"kind": "bytes"}},
+        "compact": {"as": {"kind": "bytes"}}
+      }
+    }
+  }
+}

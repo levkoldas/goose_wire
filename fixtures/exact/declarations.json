@@ -1,0 +1,73 @@
+{
+  "schema_revision": 1,
+  "status": "unverified",
+  "native_driver": "tests/exact_corpus.goose",
+  "wire_domain": "JSON/CBOR/MessagePack WireTape preserves observations; Postcard produces descriptor-directed ModelTape. No source-text assertions.",
+  "types": {
+    "wire": "No inferred application type; source-observed document only",
+    "f64": "IEEE-754 binary64; model-f64 inputs hold exactly eight big-endian bit-pattern bytes, not a wire JSON value",
+    "u64": "unsigned 64-bit integer checked after JSON syntax",
+    "u16": "Postcard descriptor kind goose_wire_model::U16",
+    "i8": "Postcard direct one-byte signed integer",
+    "i16": "Postcard ZigZag signed 16-bit integer",
+    "char": "One Unicode scalar with Postcard byte-length UTF-8 prefix",
+    "u128": "Two u64 limbs, Postcard bounded varint",
+    "unit": "Postcard zero-byte unit; framing external"
+  },
+  "commands": {
+    "build": [
+      "compiler/build/reproducible/goose",
+      "build",
+      "tests/exact_corpus.goose"
+    ],
+    "exact": [
+      "python3",
+      "tests/exact_corpus.py",
+      "--driver",
+      "tests/exact_corpus"
+    ],
+    "fxamacker": [
+      "python3",
+      "interop/fxamacker/run.py",
+      "--driver",
+      "tests/exact_corpus"
+    ]
+  },
+  "golden_policy": "Vectors are transcribed from cited specifications/design and hash locked. The generation commands produce observations, never update golden expectations. Native output is never used to bless itself.",
+  "existing_declarations": [
+    "interop/configuration.json",
+    "interop/reference.rs",
+    "interop/native.goose"
+  ],
+  "corpus_overrides": {
+    "manifest": "artifacts/json-corpus.json",
+    "expected_typed": "not exercised by syntax corpus",
+    "strict_duplicate_overrides": [
+      "y_object_duplicated_key.json",
+      "y_object_duplicated_key_and_value.json"
+    ],
+    "classification_rule": "Preserve upstream y/n/i independently of selected strict expected category."
+  },
+  "not_duplicated": [
+    {
+      "fixture": "strict padded base64 Zg== / Zh==",
+      "suite": "goose_wire/adapters_test.goose"
+    },
+    {
+      "fixture": "counter defaults and aliases",
+      "suite": "derive/integration.sh"
+    },
+    {
+      "fixture": "epoch reset stale handle",
+      "suite": "goose_wire/identity_test.goose"
+    },
+    {
+      "fixture": "all short writes/cancel/reset",
+      "suite": "goose_wire/checkpoint_test.goose"
+    },
+    {
+      "fixture": "all binary16 patterns",
+      "manifest": "artifacts/half-oracle.json"
+    }
+  ]
+}

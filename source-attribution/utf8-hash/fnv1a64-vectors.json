@@ -1,0 +1,53 @@
+{
+  "schema": "goose.fnv1a64-upstream-vectors/1",
+  "upstream_path": "source-attribution/utf8-hash/upstream/rfc/rfc9923.txt",
+  "upstream_revision": "RFC 9923, February 2026, section 8.3",
+  "upstream_sha256": "4cc36c4dd85fdc1e4b1a5eece764d20bbd81454ee41d5f6d6ca7e62812a3c213",
+  "offset_basis_u64_hex": "cbf29ce484222325",
+  "prime_u64_hex": "00000100000001b3",
+  "modifications": [
+    "Extracted all four teststring entries and corresponding FNV64svalues/FNV64bvalues; string vectors omit terminating NUL and block vectors include it, as specified by the upstream harness."
+  ],
+  "cases": [
+    {
+      "id": "FNV64svalues[0]",
+      "message_hex": "",
+      "digest_u64_hex": "cbf29ce484222325"
+    },
+    {
+      "id": "FNV64svalues[1]",
+      "message_hex": "61",
+      "digest_u64_hex": "af63dc4c8601ec8c"
+    },
+    {
+      "id": "FNV64svalues[2]",
+      "message_hex": "666f6f626172",
+      "digest_u64_hex": "85944171f73967e8"
+    },
+    {
+      "id": "FNV64svalues[3]",
+      "message_hex": "48656c6c6f2101ffed",
+      "digest_u64_hex": "bd51ea7094ee6fa1"
+    },
+    {
+      "id": "FNV64bvalues[0]",
+      "message_hex": "00",
+      "digest_u64_hex": "af63bd4c8601b7df"
+    },
+    {
+      "id": "FNV64bvalues[1]",
+      "message_hex": "6100",
+      "digest_u64_hex": "089be207b544f1e4"
+    },
+    {
+      "id": "FNV64bvalues[2]",
+      "message_hex": "666f6f62617200",
+      "digest_u64_hex": "34531ca7168b8f38"
+    },
+    {
+      "id": "FNV64bvalues[3]",
+      "message_hex": "48656c6c6f2101ffed00",
+      "digest_u64_hex": "a0a0fe4d1127ae93"
+    }
+  ]
+}

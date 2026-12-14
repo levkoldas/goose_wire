@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "scope": "Observed source and Python dependency inputs; generated outputs are recorded only in invocation provenance.",
+  "metadata_schemas": {"resolved_types": "goose.describe-types/1", "resolved_types_revision": 1, "resolved_types_digest": "f98299debf6d1e54", "resolved_types_contract": "goose.describe-types/1:resolved-graph:declaration-field-defaults:typed-native-helpers:fnv1a64", "generation": "goose.goose_wire-generation/1", "generation_revision": 1, "generation_digest_algorithm": "sha256", "generator": "native-goose"},
+  "design": {"path": "docs/Goose_Serialization_Design_v2.docx", "sha256": "4cafb7d9459c37f70216c7fb9909cfc213b53fce8d8b0b7ad7e57b6f8a563142"},
+  "compiler": {
+    "path": "compiler",
+    "repository": "https://github.com/aardappel/goose.git",
+    "base_commit": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+    "patched_tree_sha256": "de7f68a784e8ef4b0a60f9591f882aa541bcf1b948377b1719885ad8f630ae92",
+    "local_source_identity": "Required: tools/provenance.py records every tracked/nonignored source file's actual SHA256 and combines the full source-tree digest with base commit/tree metadata on every invocation. Local patches are represented by actual complete source bytes, never only the base commit.",
+    "integration_contracts": [
+      {
+        "id": "checked-callee-stored-slot-read",
+        "source_files": ["compiler/src/typecheck_calls.h", "goose_wire/borrowed.goose"],
+        "regression_files": ["compiler-conformance/ownership_test.py", "compiler-conformance/ownership/stored_grow_shrink.goose", "goose_wire/borrowed_context_test.goose", "goose_wire/runtime_requirements_test.goose"],
+        "behavior": "RetAltVal preserves a checked, completed nonrecursive callee's known stored-slot-read fact even when its container argument is not itself a slot read. Recursive and in-progress calls still require the incoming argument fact. Borrowed NativeView construction stays within its Input/Retained owner branch without payload copying or allocation. Grow-shrink element references remain forbidden as stored values.",
+        "evidence_policy": "Source-contract attribution only. Every invocation hashes the actual implementation and regression files; native outcomes are established separately by the current acceptance invocation."
+      },
+      {
+        "id": "inlined-boolean-branch-defer-cleanup",
+        "source_files": ["compiler/src/codegen_values.h"],
+        "regression_files": ["compiler/test/codegen/defer_exits.goose"],
+        "behavior": "GenBranch jump exit cleanup is required when any exited scope has deferred actions, even if no data-stack saves exist. Inlined boolean returns through true/false and short-circuit AND/OR conditions must execute each entered defer exactly once.",
+        "expected_invariants": {"condition_exit_calls": 6, "deferred_counter": 6, "golden_output_change_required": false},
+        "evidence_policy": "Source-contract attribution only. Invocation provenance hashes actual compiler and regression bytes; native regression outcomes require separate current-run evidence."
+      },
+      {
+        "id": "stored-root-reference-shrink-holder",
+        "source_files": ["compiler/src/typecheck_builtins.h"],
+        "regression_files": ["compiler/test/lifetimes/root_stored_reference_shrink.goose", "compiler/test/errors_tc/root_stored_reference_growshrink.goose"],
+        "behavior": "CheckShrinkHolders suppresses only the unrecorded RefMayRetarget fallback for slot-readable stored root components, whose bindings must already satisfy the stored-reference rule. Known direct roots, indirect slice-slot reachability, relative references and ordinary variables retain their existing lifetime checks. Stored scalar references may coexist with shrinking unrelated root scratch; references into actual grow-shrink element storage remain forbidden.",
+        "expected_invariants": {"scalar_types": ["u32", "bool"], "repeated_resume": true, "inexact_input_typecheck_witnesses": true, "actual_grow_shrink_storage": "reject"},
+        "evidence_policy": "Source-contract attribution only. Invocation provenance hashes both implementation and positive/negative regression bytes; no test outcome is implied by this lock."
+      },
+      {
+        "id": "temporary-holder-loop-provenance",
+        "source_files": ["compiler/src/typecheck_flow.h"],
+        "regression_files": ["compiler/test/lifetimes/literal_sequence_shrink.goose", "compiler/test/errors_tc/literal_sequence_growonly_shrink.goose", "compiler/test/errors_tc/literal_sequence_mutated_growonly_shrink.goose", "compiler/test/errors_tc/shrink_elem_refs_for_temp.goose"],
+        "behavior": "CheckFor records a known temporary holder-array's type, owning specialization and initial contents using RecordStore. Existing HolderMayPointInto analysis can then follow actual initial roots and later mutable-element stores instead of conservatively attributing unrelated outer arrays to literal-only contents. Unknown-content fallback and actual live-element shrink rejection remain unchanged.",
+        "expected_invariants": {"literal_only_iterations": 5, "live_initial_grow_only_view": "reject", "later_mutated_live_view": "reject", "temporary_call_result_live_reference": "reject"},
+        "evidence_policy": "Source-contract attribution only. Actual implementation and all positive/negative controls are hashed when provenance is invoked; native results require separate current-run evidence."
+      }
+    ]
+  },
+  "original_distribution": {"archive_url": "https://github.com/aardappel/goose/releases/download/v2026.4/goose-v2026.4-linux-x64.tar.gz", "archive_sha256": "559ad7572df89fcd1273512d8679528bcdf876c252ec1f31608d3808b24125b3", "path": "goose-v2026.4-linux-x64", "file_count": 199, "tree_sha256": "5ee29ca9a205af977873b826f2fdd85506334dbc48ed49a457d0b36faa50226e", "binary_sha256": "3d584165b790da8aab9169936b9c97262f0be6537866825f02e12169fad9251c", "tree_algorithm": "SHA256 of compact sorted-key JSON array of path/sha256 records, lexically sorted relative paths, all regular files excluding .git components"},
+  "source_repositories": [
+    {"path": "fixtures/JSONTestSuite", "repository": "https://github.com/nst/JSONTestSuite.git", "commit": "1ef36fa01286573e846ac449e8683f8833c5b26a", "committed_tree": "f3d680c9b9065eaa6bfa6dac14adade610d6e054", "file_count": 1242, "tree_sha256": "4ab6278730d6b9c99a555ba694f4801f93eb3158c5fa06ca157cc1565866246d"},
+    {"path": "fixtures/json-schema-suite", "repository": "https://github.com/json-schema-org/JSON-Schema-Test-Suite.git", "commit": "38dea932b02986f496345bf007108277777630bf", "committed_tree": "9476b50014b9b061784b0e302a1fde13e6cef735", "file_count": 117, "tree_sha256": "e55127e0ec54be10eeb5d55d716560b2a9cbf988ce7a857432baf40df3eb10d4"},
+    {"path": "fixtures/softfloat", "repository": "https://github.com/ucb-bar/berkeley-softfloat-3.git", "commit": "07ebd29db0cfb55723a79fbbffe99103ef38e305", "committed_tree": "b496c8187bd6e6111166ace40eb4323a0ed2573a", "file_count": 506, "tree_sha256": "4940833147f1ef2eaf4ace7782ad0c34820b550579e03a3d77fca0d562065edc"}
+  ],
+  "dependency_lock_files": [
+    {"path": "interop/Cargo.lock", "sha256": "75d00e16ad402e33886103912a8c79736213fe3861c513ac78dcec1b51395f06"},
+    {"path": "interop/fxamacker/go.sum", "sha256": "74342b0dde19b465996eab7fd165257ec1d2182f44acb558d351965d7bfaf65e"}
+  ],
+  "reference_lock_files_if_present": ["bench/reference/msgspec.lock.json", "bench/reference/glaze.lock.json", "bench/reference/simdjson.lock.json", "bench/reference/Cargo.lock"],
+  "source_attribution_locks": ["source-attribution/numeric/lock.json", "source-attribution/utf8-hash/lock.json"],
+  "python": {
+    "implementation": "CPython",
+    "version": "3.14.10",
+    "distributions": {
+      "attrs": "26.1.0",
+      "jsonschema": "4.26.0",
+      "jsonschema-specifications": "2025.9.1",
+      "msgspec": "0.22.0",
+      "pip": "26.2.2",
+      "referencing": "0.37.0",
+      "rpds-py": "2026.9.1"
+    },
+    "integrity": "Invocation provenance hashes every existing non-bytecode installed distribution file listed by importlib.metadata, including dist-info metadata. These versions are observed installed facts, not invented artifact hashes. The msgspec child lock supplies its archive hash."
+  }
+}
