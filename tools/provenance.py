@@ -125,7 +125,8 @@ def inputs():
     design = required(ROOT / lock["design"]["path"])
     if sha256(design) != lock["design"]["sha256"]:
         raise PrerequisiteError("normative design DOCX differs from requirements.lock.json")
-    original = inventory(ROOT / lock["original_distribution"]["path"])
+    distribution = lock["original_distribution"]["path"]
+    original = {"path": distribution, **inventory(ROOT / distribution)}
     if original["sha256"] != lock["original_distribution"]["tree_sha256"] or original["file_count"] != lock["original_distribution"]["file_count"]:
         raise PrerequisiteError("provided original compiler distribution differs from its source lock")
     compiler = repository(ROOT / lock["compiler"]["path"])
@@ -168,7 +169,8 @@ def inputs():
     for name in ("tools", "interop", "bench/reference", "source-attribution", "compiler-conformance"):
         directory = ROOT / name
         paths = [p.relative_to(directory).as_posix() for p in directory.rglob("*")
-                 if p.is_file() and p.suffix in {".goose", ".py", ".rs", ".go", ".c", ".cpp", ".h", ".hpp", ".patch", ".toml", ".mod", ".sum", ".lock", ".json"}
+                 if p.is_file() and p.suffix in {".goose", ".py", ".sh", ".rs", ".go", ".c", ".cpp", ".h", ".hpp", ".patch",
+                                                ".toml", ".mod", ".sum", ".lock", ".json", ".in", ".mjs", ".java", ".capnp", ".fbs"}
                  and not any(part in {"__pycache__", "target", ".git", "results"} for part in p.relative_to(directory).parts)]
         build_sources[name] = inventory(directory, paths)
     return {"schema_version": 1, "scope": "Build inputs only; no acceptance result is asserted.",
@@ -396,6 +398,7 @@ def package_manifests(build, policy_path, probe, compile_commands):
                "generation": {key: generation[key] for key in ("facade", "facade_sha256", "source", "source_sha256", "manifest_sha256")}}
     profiles = {"model": ["typed"], "json": ["strict", "jcs"], "cbor": ["default", "deterministic"],
                 "msgpack": ["named", "positional"], "postcard": ["descriptor-directed"]}
+    profiles.update({name: ["document"] for name in emitted["document_formats"]})
     mapping = {"schema": "goose.mapping-manifest/1", "package_identity": digest(package),
                "exports": generation["types"], "policy": {**file_record(policy_path), "digest": hashlib.sha256(policy_bytes).hexdigest(), "contents": policy},
                "input_digest": emitted["input_digest"], "generator_source_revision": emitted["generator_source_revision"],

@@ -49,8 +49,9 @@ STATIC_COMMAND_IDS = {
 }
 SOURCE_DIRS = ("docs", "goose_wire", "derive", "tests", "compiler-conformance", "tools", "examples",
                "integrations/plod", "fuzz", "interop", "bench", "source-attribution", "acceptance", "fixtures/exact")
-SOURCE_SUFFIXES = {".goose", ".py", ".sh", ".json", ".jsonl", ".in", ".c", ".h", ".rs",
-                   ".go", ".mod", ".sum", ".toml", ".lock", ".cpp", ".hpp", ".md", ".patch"}
+SOURCE_SUFFIXES = {".goose", ".py", ".sh", ".jq", ".json", ".jsonl", ".in", ".c", ".h", ".rs",
+                   ".go", ".mod", ".sum", ".toml", ".lock", ".cpp", ".hpp", ".md", ".patch",
+                   ".mjs", ".java", ".capnp", ".fbs"}
 SOURCE_NAMES = {"LICENSE", "LICENSE-MIT"}
 OUTPUT_PARTS = {".git", "__pycache__", "target", "results", "generated", "verification",
                 "_goose_wire_generated", "build", "build-guided", "failures"}
@@ -455,7 +456,7 @@ def required_command_ids():
     return names
 
 
-def execute_suites(runner, compiler, generation, mpfr, cc, build_path):
+def execute_suites(runner, compiler, generation, mpfr, cc):
     python = sys.executable
     artifacts = runner.out / "artifacts"
     artifacts.mkdir(exist_ok=True)
@@ -502,8 +503,7 @@ def execute_suites(runner, compiler, generation, mpfr, cc, build_path):
     snippet = section.split("```sh\n", 1)[1].split("```", 1)[0]
     script = artifacts / "codecs-owned-example.sh"
     script.write_text("set -euo pipefail\nGOOSE=" + shlex.quote(str(compiler))
-                      + "\nOUT=" + shlex.quote(str(Path(generation["facade"]).parent))
-                      + "\nBUILD=" + shlex.quote(str(Path(build_path).parent)) + "\n" + snippet)
+                      + "\nOUT=" + shlex.quote(str(Path(generation["facade"]).parent)) + "\n" + snippet)
     runner.run("example:codecs-owned", ["bash", "-x", script],
                artifacts=(("script", script), ("source", Path(generation["facade"]).parent / "use.goose")))
     for name, source, script in (("json-corpus", "tests/json_corpus.goose", "tests/json_corpus.py"),
@@ -1128,7 +1128,7 @@ def main():
                    [sys.executable, ROOT / "tools/build_conformance.py", "--goose", compiler,
                     "--build-provenance", build_path, "--out", build_conformance],
                    artifacts=(("report", build_conformance),))
-        execute_suites(runner, compiler, generation, current["execution_dependencies"]["mpfr"], inputs["toolchain"]["cc"]["path"], build_path)
+        execute_suites(runner, compiler, generation, current["execution_dependencies"]["mpfr"], inputs["toolchain"]["cc"]["path"])
         runner.run("generation-final", [compiler, ROOT / "derive/main.goose", "--", "--check", *arguments])
         if runner.commands["generation-final"]["status"] != "passed":
             raise provenance.PrerequisiteError("generated facade changed during acceptance")

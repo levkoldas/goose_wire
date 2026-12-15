@@ -8,6 +8,10 @@ extern fn memory_snapshot(out: u8[>..]&) = "gs_memory_snapshot_json";
 fn memory_snapshot_phases() {
     var bytes: u8[>..] = [];
     var facts: u8[>..] = [];
+    loop {
+        bytes = [1, if permanent.len == 3 { break; } else { 2 }];
+    }
+    assert(bytes.len == 0);
     for i in 1000 {
         bytes.push('x');
         // The snapshot reads this loop's still-cached top, not just facts.

@@ -4,13 +4,109 @@ Choose a wire mapping before building descriptors. The same native type can have
 field names, payload shapes, numeric behavior and schema fidelity depending on the format,
 profile and direction.
 
+- [Documents and records](#documents-and-records)
+- [Schemas and binary views](#schemas-and-binary-views)
+- [Columnar batches](#columnar-batches)
 - [Choose a mapping and understand its limits](#mapping-boundaries)
 - [Build descriptors and interpret schema fidelity](#descriptors-and-schema-export)
 - [Prepare and drain canonical output](#canonical-graph-output-and-completion)
 
+## Documents and records
+
+For application types, use the [document codec bridge](codecs.md#document-codecs).
+For dynamic values, import the indicated module under `goose_wire`, parse into
+a `DocumentOwner` with `parse_document`, and pass a `ValueRef` to `write_value`.
+The first column gives the exact `formats` policy spelling. The policy selects
+code generation, **not** automatic format detection.
+
+| Policy | Module | Choosing a mapping |
+| --- | --- | --- |
+| `toml` | [toml](../goose_wire/toml.goose) | TOML 1.1 tables, arrays of tables and native date/time values. No null or byte strings. Use `preserve_source` and `write_edited` to keep comments around edits. |
+| `csv`, `tsv` | [delimited](../goose_wire/delimited.goose) | Set `Options.format` and `headers: true` for a sequence of named records. Untyped cells stay text. With a nullable `Column`, an unquoted empty cell is null and `""` is empty text. Use `feed_rows` to avoid retaining the table. |
+| `json5`, `jsonc` | [json_dialect](../goose_wire/json_dialect.goose) | Select `Options.format` explicitly. JSONC trailing commas require `allow_trailing_comma`. JSON5 hex integers become exact decimal tokens. Comments and original number spellings are not round-tripped. |
+| `ndjson` | [ndjson](../goose_wire/ndjson.goose) | Each line is one strict JSON value. `parse_document` collects a sequence; `write_record` writes a single line. |
+| `urlencoded` | [urlencoded](../goose_wire/urlencoded.goose) | Form encoding or RFC 3986 component escaping. Ordered pairs preserve duplicates. Set `record: true` for unique names, strict UTF-8 and typed field reads. Nested records require an explicit mapping. |
+| `ini` | [ini](../goose_wire/ini.goose) | Strict, Extended or RawConfig syntax, without interpolation or includes. Use [ini_edit](../goose_wire/ini_edit.goose) to keep formatting. |
+| `yaml` | [yaml](../goose_wire/yaml.goose) | Core, JSON or Failsafe resolution. `parse_syntax` retains graph structure and comments. `project` bounds alias expansion and rejects cyclic trees. Streaming buffers a document at a time. |
+| `xml` | [xml](../goose_wire/xml.goose) | XML 1.0 with namespaces and ordered mixed content. `parse_model` reads the library's typed mapping, not arbitrary XML as a struct. DTD processing is non-validating; external entities are never fetched. |
+| `ron` | [ron](../goose_wire/ron.goose) | Use `parse_typed` with a descriptor to distinguish native enum constructors, numeric widths and newtypes. An internally tagged record uses `parse_document`. |
+| `kdl` | [kdl](../goose_wire/kdl.goose) | KDL 2 node and entry views, annotations and lossless edits. Use `parse_model` for the [JSON-in-KDL](https://github.com/kdl-org/kdl/blob/main/JSON-IN-KDL.md) mapping. |
+| `bson` | [bson](../goose_wire/bson.goose) | Ordered documents, BSON-specific values, Decimal128 and vectors. Compressed and encrypted binary subtypes remain opaque. |
+| `ion` | [ion](../goose_wire/ion.goose) | Ion 1.0 text and binary, typed nulls, symbols, annotations and datagrams. Supply shared symbol tables for imported symbols. |
+| `smile` | [smile](../goose_wire/smile.goose) | Header flags, shared names and values, binary and big numbers. `parse_stream` and `write_stream` handle multiple roots. |
+| `ubjson` | [ubjson](../goose_wire/ubjson.goose) | Draft 12. Optimized `U` arrays default to bytes; disable `uint8_arrays_as_bytes` for sequences. Nonfinite float output becomes null. |
+
+For UBJSON output consumed by the pure Python decoder in
+[py-ubjson 0.16.1](https://pypi.org/project/py-ubjson/0.16.1/), set
+`containers: Containers.Delimited`. That decoder can consume the next
+marker after an empty counted array or object, corrupting a sibling value.
+Delimited output avoids this while preserving binary `U` arrays.
+
+For incremental [NDJSON](https://github.com/ndjson/ndjson-spec), call `begin`
+once, then `feed` with disjoint chunks. Advance by `consumed`. On `Record`,
+use the published root **before** the next feed, which invalidates it. Pass the
+remaining suffix again, even if empty and final, until `End`. Once `final`
+is set, you may split that suffix further but cannot shorten or extend the
+stream. LF and CRLF are accepted. Empty lines and a missing final newline are errors unless `skip_empty`
+or `allow_unterminated` is enabled. `record_bytes` bounds each payload; input
+and work budgets apply to the stream. See the [chunk-boundary examples](../goose_wire/ndjson_test.goose).
+
+## Schemas and binary views
+
+Keep schemas and backing bytes alive and immutable while readers reference
+them. A generated Goose type alone cannot supply external field numbers,
+schema evolution rules or a file identifier. The [schema example](../derive/schema_formats_examples/check.goose.in)
+binds the same application record to five independent schemas.
+
+| Policy | Module | Contract |
+| --- | --- | --- |
+| `protobuf` | [protobuf](../goose_wire/protobuf.goose) | `import_proto` or `import_files`, then `Options { schema, name }`. Preserve unknown fields and check schema changes with `compatible`. Use `export_proto` or `export_model` with explicit bindings. MessageSet is not supported. |
+| `avro` | [avro](../goose_wire/avro.goose) | `compile_schema` and `Bound` for datums. Supply writer and reader schemas for resolution. Object containers support null, deflate, Snappy and Zstandard. |
+| `bincode` | [bincode](../goose_wire/bincode.goose) | Bincode 2. Match byte order, fixed versus variable integers and array versus sequence layout. |
+| `borsh` | [borsh](../goose_wire/borsh.goose) | Fixed little-endian layout; maps and sets require Rust-derived ordering. No custom comparator is inferred. |
+| `thrift` | [thrift](../goose_wire/thrift.goose) | `compile_idl` and `Binding` for Binary, Compact or JSON. Message envelopes and framed reads are separate from bare structs. |
+| `flatbuffers` | [flatbuffers](../goose_wire/flatbuffers.goose) | Native or BFBS schema, standard 32-bit offsets. `verify` checks the schema walk without a tape. Use [table views](../goose_wire/flatbuffers_view.goose) for direct access. |
+| `capnproto` | [capnproto](../goose_wire/capnproto.goose) | Packed or unpacked messages. Direct pointer views and builders; schema projection takes a compiled schema request and root ID. |
+| `flexbuffers` | [flexbuffers](../goose_wire/flexbuffers.goose) | No schema. `checked_view` verifies the buffer and supports indexed reads and key lookup. The root is at the end, so the whole frame must be available. |
+
+Bincode and Borsh take a directional `DescriptorGraph` and the generated root
+descriptor ID. Use `describe` with `Format.Model` and `MODEL_PROFILE` for these
+graphs. Do not substitute the compiler's type ID. As with Postcard, a positional
+schema cannot recover omitted fields or arbitrary untagged candidates.
+
+## Columnar batches
+
+[Arrow IPC](https://arrow.apache.org/docs/format/Columnar.html),
+[Parquet](https://parquet.apache.org/docs/file-format/) and
+[ORC](https://orc.apache.org/specification/ORCv1/) exchange a
+[columnar `Batch`](../goose_wire/columnar.goose), not a `DocumentOwner` or
+a generator `formats` entry. Columns form a preorder forest with parent
+indices. A buffer addresses `batch.bytes` or the original input. Keep the
+input stable and pass **that same input** to `view` and to a downstream
+writer. `concat` materializes an independent destination and rebases offsets.
+Byte-identical dictionary values are stored once and retain their original
+indices. Different unordered dictionaries are appended and the right-hand
+indices rebased if they fit. Different nonempty ordered dictionaries are
+rejected because appending them cannot guarantee their declared order.
+
+Each module exports `read_batch(input, batch, ws, options)` and
+`write_batch(batch, source, out, ws, options)`. Start with an empty batch
+and ready workspace. Reset the workspace between operations. Projection
+uses top-level field ordinals in file order; empty means all fields.
+
+| Module | Reading and writing |
+| --- | --- |
+| [arrow_ipc](../goose_wire/arrow_ipc.goose) | Streams and files, V4/V5 input and V5 output. `read_next` iterates batches; `poll_stream` handles partial input. Uncompressed buffers may be views. LZ4 frame and Zstandard compression. Dictionary deltas are read; file output requires unchanged dictionaries. |
+| [parquet](../goose_wire/parquet.goose) | V1/V2 data pages. `read_metadata`, `read_page_index` and `page_for_row` support planning. `scan` visits row groups. Preserves `PARQUET:field_id` on nested fields. Other per-column metadata requires a leaf and at least one row group. Snappy, gzip, Zstandard and LZ4_RAW; no encrypted or external chunks. |
+| [orc](../goose_wire/orc.goose) | Struct roots, stripe scans and indexed row-group reads. RLEv1/v2, direct and dictionary strings, zlib, Snappy, LZ4 and Zstandard. Supply timezone rules for non-UTC local timestamps. Writes one indexed group per stripe when indexing is enabled. |
+
+The [batch benchmark](../bench/batches.goose) constructs a two-column input,
+writes all three representations, then checks every decoded buffer. For
+independent checks, run the [PyArrow and PyORC drivers](acceptance.md#format-interoperability).
+
 ## Mapping boundaries
 
-Pass a `goose_wire_descriptor::MappingContext` to generated `describe`, not a
+For the direct codecs and the Model recorder, pass a `goose_wire_descriptor::MappingContext` to generated `describe`, not a
 human-readable Boolean. Use the [profile constants](../goose_wire/descriptor.goose) in the
 `goose_wire_descriptor` namespace. A profile identifies a wire mapping, **not** a
 workspace operation ID or a Postcard root descriptor ID.

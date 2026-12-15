@@ -11,7 +11,13 @@ import integer;
 fn begin(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
          limits: goose_wire_model::Limits) -> bool {
     if !goose_wire_workspace::begin(ws, goose_wire_model::Format.Model, limits, 0) { return false; }
-    return goose_wire_tape::begin(document, ws, goose_wire_model::Domain.Model, 0);
+    let intermediate = document.recording_target != goose_wire_model::Format.Model;
+    let storage = if intermediate { goose_wire_tape::Storage.Scratch } else { goose_wire_tape::Storage.Result };
+    if !goose_wire_tape::begin(document, ws, goose_wire_model::Domain.Model, 0, storage) { return false; }
+    // The recorded tape has no source spans, but generated mapping choices
+    // (notably enum tags) must see the actual destination.
+    ws.format = document.recording_target;
+    return true;
 }
 fn active(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
     if ws.state != goose_wire_model::State.Active || !bound_to(document, ws) || document.published ||
@@ -153,6 +159,23 @@ fn end_compound(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_worksp
     ws.frames.resize(ws.frames.len - 1, goose_wire_workspace::Frame {});
     ws.accounting.scratch_bytes -= 30;
     return true;
+}
+// Positional writers consume the descriptor ID, not the human-readable
+// names. A variant's ordinal already occupies a; its type belongs in b.
+fn typed_identity<E>(encoder: E&, ws: goose_wire_workspace::DecodeWorkspace&, index: u32,
+                      descriptor: u32, type_name: const u8[:], variant_name: const u8[:]) -> bool {
+    const if same<E, goose_wire_tape::DocumentOwner> {
+        if goose_wire_model::positional_variants(ws.format) {
+            if !active(encoder, ws) || index >= encoder.tokens.len {
+                return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "invalid positional model identity");
+            }
+            let kind = encoder.tokens[index].kind;
+            if kind >= goose_wire_model::VARIANT_UNIT && kind <= goose_wire_model::VARIANT_STRUCT { encoder.tokens[index].b = descriptor; }
+            else { encoder.tokens[index].a = descriptor; }
+            return true;
+        }
+    }
+    return identity(encoder, ws, index, type_name, variant_name);
 }
 fn identity(document: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
             index: u32, type_name: const u8[:], variant_name: const u8[:]) -> bool {

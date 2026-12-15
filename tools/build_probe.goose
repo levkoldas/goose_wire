@@ -17,7 +17,8 @@ import derive.graph;
 import derive.policy;
 import derive.lookup;
 
-fn capabilities(out: u8[>..]&, name: const u8[:], format_id: goose_wire_model::Format) {
+fn capabilities(out: u8[>..]&, format_id: goose_wire_model::Format) {
+    let name = goose_wire_model::format_name(format_id);
     let c = goose_wire_model::capabilities(format_id);
     format(out, "{\"format\":\"", name, "\",\"self_describing\":", c.self_describing,
         ",\"native_bytes\":", c.native_bytes, ",\"arbitrary_keys\":", c.arbitrary_keys,
@@ -97,11 +98,10 @@ fn rejected_capabilities(out: u8[>..]&) {
 fn main() {
     var out: u8[>..] = [];
     out.append("{\"schema\":\"goose.build-probe/1\",\"capabilities\":[");
-    capabilities(out, "model", goose_wire_model::Format.Model); out.push(',');
-    capabilities(out, "json", goose_wire_model::Format.JSON); out.push(',');
-    capabilities(out, "cbor", goose_wire_model::Format.CBOR); out.push(',');
-    capabilities(out, "msgpack", goose_wire_model::Format.MessagePack); out.push(',');
-    capabilities(out, "postcard", goose_wire_model::Format.Postcard);
+    const for <Name, F> in variants<goose_wire_model::Format> {
+        if F != goose_wire_model::Format.Model { out.push(','); }
+        capabilities(out, F);
+    }
     out.append("],\"lookup\":[");
     var first = true;
     let counts: u32[5] = [8, 9, 64, 65, 129];

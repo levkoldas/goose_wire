@@ -49,6 +49,7 @@ root struct Encoder<P> {
     pieces: Piece[>..<] = [],
     frames: Frame[>..<] = [],
     keybytes: u8[>..<] = [],
+    wire_depth: u64 = 0,
     events: u32 = 0,
     pending_unit: u32 = 0xFFFFFFFF,
     named_unit_event: u32 = 0xFFFFFFFF,
@@ -168,6 +169,7 @@ fn scalar_bits<P>(encoder: Encoder<P>&, ws: goose_wire_workspace::DecodeWorkspac
     if kind >= goose_wire_model::I8 && kind <= goose_wire_model::U128 {
         let signed = kind <= goose_wire_model::I128;
         if f == goose_wire_model::Format.CBOR {
+            if goose_wire_cbor::needs_bignum(token) && !goose_wire_workspace::output_depth(ws, encoder.wire_depth, 1) { return false; }
             let negative = signed && b >> 63 != 0;
             return goose_wire_cbor::emit_integer(encoder.spool, ws, goose_wire_integer::UInt128 {
                 if negative { ~a } else { a }, if negative { ~b } else { b }
@@ -190,6 +192,8 @@ fn scalar_bits<P>(encoder: Encoder<P>&, ws: goose_wire_workspace::DecodeWorkspac
         }
         var bytes: u8[..4] = [];
         if !goose_wire_unicode::append_scalar(bytes, a as u32) { return false; }
+        if !goose_wire_workspace::admit_extent(ws, 0, bytes.len as u64, ws.limits.string_bytes, 0,
+                "encoded character exceeds string byte limit") { return false; }
         return payload(encoder, ws, goose_wire_model::TEXT, bytes);
     }
     if kind == goose_wire_model::F32 || kind == goose_wire_model::F64 || kind == goose_wire_model::F16 {
@@ -203,6 +207,8 @@ fn scalar_bits<P>(encoder: Encoder<P>&, ws: goose_wire_workspace::DecodeWorkspac
         return true;
     }
     if kind == goose_wire_model::UNIT || kind == goose_wire_model::UNIT_STRUCT || kind == goose_wire_model::NONE || kind == goose_wire_model::NULL || kind == goose_wire_model::BOOL {
+        if f == goose_wire_model::Format.MessagePack && kind == goose_wire_model::UNIT_STRUCT &&
+           !goose_wire_workspace::output_depth(ws, encoder.wire_depth, 1) { return false; }
         if f == goose_wire_model::Format.CBOR { return goose_wire_cbor::emit_byte(encoder.spool, ws, if kind == goose_wire_model::BOOL { (0xF4 + a) as u8 } else { 0xF6 }); }
         if f == goose_wire_model::Format.MessagePack { return goose_wire_msgpack::emit(encoder.spool, if kind == goose_wire_model::BOOL { 0xC2 + a } else if kind == goose_wire_model::UNIT_STRUCT { 0x90 } else { 0xC0 }, 1, ws); }
         if kind == goose_wire_model::BOOL { return goose_wire_postcard::write_byte(encoder.spool, a as u8, ws); }
@@ -446,6 +452,7 @@ fn goose_wire_encode::begin<P>(encoder: goose_wire_direct_binary::Encoder<P>&, w
     encoder.frames.resize(0, goose_wire_direct_binary::Frame {});
     encoder.keybytes.resize(0, 0);
     encoder.events = 0;
+    encoder.wire_depth = 0;
     encoder.pending_unit = 0xFFFFFFFF;
     encoder.named_unit_event = 0xFFFFFFFF;
     encoder.bound_identity = ws.identity;
@@ -524,6 +531,11 @@ fn goose_wire_encode::begin_compound<P>(encoder: goose_wire_direct_binary::Encod
     if exact && wrapper && count != 1 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, "wrapper requires one child"); }
     if exact && count > (if map { ws.limits.members } else { ws.limits.elements }) { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "compound count limit exceeded"); }
     if encoder.frames.len as u64 >= ws.limits.depth { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "nesting depth exceeded"); }
+    let format = goose_wire_direct_binary::format(encoder.profile);
+    if format != goose_wire_model::Format.Postcard && goose_wire_direct_binary::variant(kind) &&
+       !goose_wire_workspace::admit_extent(ws, 0, 1, ws.limits.members, 0, "variant wrapper exceeds member budget") { return false; }
+    let nesting = goose_wire_model::compound_nesting(kind, format);
+    if !goose_wire_workspace::output_depth(ws, encoder.wire_depth, nesting) { return false; }
     let event = encoder.events;
     let index, ok = goose_wire_direct_binary::new_piece(encoder, ws, kind);
     if !ok || !goose_wire_workspace::reserve(ws, 43, 0) { return false; }
@@ -536,6 +548,7 @@ fn goose_wire_encode::begin_compound<P>(encoder: goose_wire_direct_binary::Encod
         unknown: !exact && !wrapper && (goose_wire_direct_binary::format(encoder.profile) != goose_wire_model::Format.Postcard || kind == goose_wire_model::SEQUENCE || kind == goose_wire_model::MAP)
     };
     encoder.frames.push(frame);
+    encoder.wire_depth += nesting;
     ws.accounting.max_depth = max(ws.accounting.max_depth, encoder.frames.len as u32);
     if !frame.pending && (exact || goose_wire_direct_binary::format(encoder.profile) == goose_wire_model::Format.CBOR || wrapper) {
         return goose_wire_direct_binary::header(encoder, ws, frame, count);
@@ -610,6 +623,7 @@ fn goose_wire_encode::end_compound<P>(encoder: goose_wire_direct_binary::Encoder
         if !goose_wire_direct_binary::header(encoder, ws, frame, frame.count / (if map { 2 } else { 1 })) { return false; }
     }
     encoder.frames.pop();
+    encoder.wire_depth -= goose_wire_model::compound_nesting(frame.kind, goose_wire_direct_binary::format(encoder.profile));
     ws.accounting.scratch_bytes -= 43;
     if !goose_wire_workspace::release_component(ws, goose_wire_model::MemoryComponent.NormalizationMetadata,
         storage_size(goose_wire_direct_binary::Frame {}), false, 0) { return false; }
@@ -658,6 +672,7 @@ fn goose_wire_encode::abort<P>(encoder: goose_wire_direct_binary::Encoder<P>&, w
     encoder.spool.resize(0, 0);
     encoder.pieces.resize(0, goose_wire_direct_binary::Piece {});
     encoder.frames.resize(0, goose_wire_direct_binary::Frame {});
+    encoder.wire_depth = 0;
     encoder.keybytes.resize(0, 0);
     if !goose_wire_workspace::restore(ws, goose_wire_workspace::Mark { 0, 0, 0, 0, 0, 0, 0, 0 }) { return false; }
     encoder.active = false;

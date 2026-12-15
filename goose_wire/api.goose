@@ -54,8 +54,11 @@ fn to_bytes_with_backend<T, E, Encode>(value: T&, backend: E&, ws: goose_wire_wo
     if !valid { return BytesOutcome.Error { error: copy(ws.error) }; }
     return BytesOutcome.Value { value: output };
 }
-fn buffered<T, Encode>(value: T&, target: goose_wire_model::Format,
-        ws: goose_wire_workspace::DecodeWorkspace&, limits: goose_wire_model::Limits, options: Options) -> BytesOutcome.. {
+// Static document bridge. A program imports just its chosen format and
+// passes its write_value and generated encoder. Schema-directed writers
+// can bind the graph and root in a local function, without a runtime registry.
+fn to_document_bytes<T, O, Encode, Write>(value: T&, target: goose_wire_model::Format,
+        ws: goose_wire_workspace::DecodeWorkspace&, limits: goose_wire_model::Limits, options: O) -> BytesOutcome.. {
     if ws.state != goose_wire_model::State.Ready {
         goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "buffered encoding requires a ready workspace");
         return BytesOutcome.Error { error: copy(ws.error) };
@@ -64,7 +67,8 @@ fn buffered<T, Encode>(value: T&, target: goose_wire_model::Format,
     var model_ws = goose_wire_workspace::DecodeWorkspace { limits: limits, accounting: ws.accounting,
         test_failure_plan: ws.test_failure_plan, test_cancellation_plan: ws.test_cancellation_plan,
         cancelled: ws.cancelled, name_profile: ws.name_profile };
-    var document = goose_wire_tape::DocumentOwner { model_human_readable: target == goose_wire_model::Format.JSON };
+    var document = goose_wire_tape::DocumentOwner {
+        model_human_readable: goose_wire_model::capabilities(target).human_readable, recording_target: target };
     let recorded = goose_wire_workspace::test_failure(model_ws, goose_wire_model::TestFailurePoint.Conversion, 0) &&
         Encode(value, document, model_ws, limits);
     ws.test_failure_plan = model_ws.test_failure_plan;
@@ -87,29 +91,13 @@ fn buffered<T, Encode>(value: T&, target: goose_wire_model::Format,
     let saved = goose_wire_workspace::mark(ws);
     let before_result = ws.accounting.result_bytes;
     var output: u8[>..<] = [];
-    var success = false;
-    match target {
-        JSON => {
-            // The spool is admitted scratch. Reserve the exact owned result
-            // before the first drain copy, without rerunning the codec.
-            var graph = goose_wire_json::Output {};
-            success = goose_wire_workspace::begin(ws, target, limits, 2) &&
-                goose_wire_json::write_walk(goose_wire_tape::root(document), graph, ws, options.json) &&
-                goose_wire_workspace::reserve_result(ws, graph.pieces[graph.root].size, 0) &&
-                goose_wire_json::drain_output(graph, output, ws);
-            if !success { goose_wire_json::write_error_path(document, ws); }
-        },
-        CBOR => {
-            var graph = goose_wire_cbor::Output {};
-            if goose_wire_cbor::prepare_output(goose_wire_tape::root(document), graph, ws, options.cbor, limits) {
-                let size = graph.pieces[graph.root].size;
-                success = goose_wire_workspace::admit_extent(ws, ws.accounting.output_bytes, size, limits.output_bytes,
-                    0, "CBOR output byte limit exceeded") &&
-                    goose_wire_workspace::reserve_result(ws, size, 0) &&
-                    goose_wire_cbor::drain(graph, graph.root, output, ws, false);
-            }
-        },
-        _ => { success = goose_wire_workspace::fail(ws, goose_wire_error::Category.UnsupportedCapability, 0, "no buffered writer for selected profile"); },
+    var success = Write(goose_wire_tape::root(document), output, ws, options);
+    if success && (ws.format != target || ws.state != goose_wire_model::State.Complete ||
+       ws.error.category != goose_wire_error::Category.None || ws.accounting.result_bytes - before_result != output.len) {
+        success = goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "writer did not complete the selected format and result");
+    }
+    if !success && ws.error.category == goose_wire_error::Category.None {
+        goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, "document writer failed without an error");
     }
     if !goose_wire_workspace::restore(ws, saved) { success = false; }
     if !success && !goose_wire_workspace::release_result(ws, ws.accounting.result_bytes - before_result, 0) {
@@ -128,20 +116,44 @@ fn buffered<T, Encode>(value: T&, target: goose_wire_model::Format,
     if !success { return BytesOutcome.Error { error: copy(ws.error) }; }
     return BytesOutcome.Value { value: output[..] };
 }
+fn buffered_json(root: goose_wire_tape::ValueRef, output: u8[>..<]&, ws: goose_wire_workspace::DecodeWorkspace&,
+                 options: goose_wire_json::WriteOptions) -> bool {
+    var graph = goose_wire_json::Output {};
+    if !goose_wire_workspace::begin(ws, goose_wire_model::Format.JSON, ws.limits, 2) ||
+       !goose_wire_json::write_walk(root, graph, ws, options) ||
+       !goose_wire_workspace::reserve_result(ws, graph.pieces[graph.root].size, 0) ||
+       !goose_wire_json::drain_output(graph, output, ws) {
+        goose_wire_json::write_error_path(root.owner, ws);
+        return false;
+    }
+    ws.state = goose_wire_model::State.Complete;
+    return true;
+}
+fn buffered_cbor(root: goose_wire_tape::ValueRef, output: u8[>..<]&, ws: goose_wire_workspace::DecodeWorkspace&,
+                 options: goose_wire_cbor::Options) -> bool {
+    var graph = goose_wire_cbor::Output {};
+    if !goose_wire_cbor::prepare_output(root, graph, ws, options, ws.limits) { return false; }
+    let size = graph.pieces[graph.root].size;
+    if !goose_wire_workspace::admit_extent(ws, ws.accounting.output_bytes, size, ws.limits.output_bytes,
+            0, "CBOR output byte limit exceeded") || !goose_wire_workspace::reserve_result(ws, size, 0) ||
+       !goose_wire_cbor::drain(graph, graph.root, output, ws, false) { return false; }
+    ws.state = goose_wire_model::State.Complete;
+    return true;
+}
 fn to_bytes<T, Encode>(value: T&, target: goose_wire_model::Format,
         ws: goose_wire_workspace::DecodeWorkspace&, limits: goose_wire_model::Limits,
         options: Options = Options {}) -> BytesOutcome.. {
     match target {
         JSON => {
             if options.json.style == goose_wire_json::Style.JCS || options.json.decimal_binary64 {
-                return buffered(value, target, ws, limits, options, Encode);
+                return to_document_bytes(value, target, ws, limits, options.json, Encode, buffered_json);
             }
             var backend = goose_wire_direct_json::Encoder { options: options.json };
             return to_bytes_with_backend(value, backend, ws, limits, Encode);
         },
         CBOR => {
             if options.cbor.deterministic || options.cbor.indefinite {
-                return buffered(value, target, ws, limits, options, Encode);
+                return to_document_bytes(value, target, ws, limits, options.cbor, Encode, buffered_cbor);
             }
             var backend = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> {};
             return to_bytes_with_backend(value, backend, ws, limits, Encode);
@@ -243,22 +255,34 @@ fn decode_owned<Outcome, Decode>(input: const u8[:], source: goose_wire_model::F
     }
     var document = goose_wire_tape::DocumentOwner {};
     let consumed, ok = parse(input[(cursor as i64)..], source, exact, document, parse_ws, graph, root_type, options);
+    // Spans stay relative to the parsed slice. Typed diagnostics add the
+    // source base once, without a second traversal of every later record.
+    if ok { document.source_base = cursor; }
+    return finish_owned<Outcome>(document, consumed, ok, cursor, parse_ws, decode_ws, Decode);
+}
+// Exact document decoding deliberately takes the native parser, not a
+// discriminated union of all formats' policies. Borrowed outcomes instead
+// call the generated reader with a caller-owned document and borrow context.
+fn from_document_bytes<Outcome, O, Parse, Decode>(input: const u8[:], parse_ws: goose_wire_workspace::DecodeWorkspace&,
+        decode_ws: goose_wire_workspace::DecodeWorkspace&, options: O) -> Outcome.. {
+    if !ready(parse_ws, decode_ws) { return Outcome.Error { error: copy(decode_ws.error) }; }
+    var document = goose_wire_tape::DocumentOwner {};
+    var cursor: u64 = 0;
+    let ok = Parse(input, document, parse_ws, options);
+    return finish_owned<Outcome>(document, input.len as u64, ok, cursor, parse_ws, decode_ws, Decode);
+}
+fn finish_owned<Outcome, Decode>(document: goose_wire_tape::DocumentOwner&, consumed: u64, parsed: bool,
+        cursor: u64&, parse_ws: goose_wire_workspace::DecodeWorkspace&, decode_ws: goose_wire_workspace::DecodeWorkspace&) -> Outcome.. {
+    let ok = parsed && document.published && parse_ws.state == goose_wire_model::State.Complete &&
+        parse_ws.error.category == goose_wire_error::Category.None;
+    if !ok && parse_ws.error.category == goose_wire_error::Category.None {
+        goose_wire_workspace::fail(parse_ws, goose_wire_error::Category.APIState, 0, "parser did not publish a complete document");
+    }
     if !ok {
         parse_ws.error.offset += cursor;
         goose_wire_tape::reset(document, parse_ws);
         return Outcome.Error { error: copy(parse_ws.error) };
     }
-    if cursor != 0 {
-        if !goose_wire_workspace::work(parse_ws, document.spans.len as u64, cursor) {
-            goose_wire_tape::reset(document, parse_ws);
-            return Outcome.Error { error: copy(parse_ws.error) };
-        }
-        for index in document.spans.len {
-            document.spans[index].start += cursor;
-            document.spans[index].end += cursor;
-        }
-    }
-    document.source_length += cursor;
     if !goose_wire_workspace::test_failure(decode_ws, goose_wire_model::TestFailurePoint.Conversion, cursor) {
         goose_wire_tape::reset(document, parse_ws);
         return Outcome.Error { error: copy(decode_ws.error) };

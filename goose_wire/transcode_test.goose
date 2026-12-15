@@ -42,6 +42,7 @@ fn main() {
     assert(source_ws.error.category == goose_wire_error::Category.UnsupportedCapability);
     fidelity_and_rollback();
     owned_projection_paths();
+    projected_bignums();
     print("wire projection fidelity, numeric policy and whole-output rollback passed");
 }
 
@@ -121,6 +122,30 @@ fn owned_projection_paths() {
             assert(diagnostic.path[2].kind == goose_wire_error::SegmentKind.Key && diagnostic.path[2].id == 0);
         } else {
             assert(goose_wire_error::json_pointer(pointer, diagnostic) && pointer == "/a~1b/0");
+        }
+    }
+}
+
+fn projected_bignums() {
+    for negative in [false, true] {
+        let input = if negative { "[-18446744073709551617]" } else { "[18446744073709551616]" };
+        for scenario in 3 {
+            var parser = goose_wire_workspace::DecodeWorkspace {};
+            var writer = goose_wire_workspace::DecodeWorkspace {};
+            writer.limits.depth = if scenario == 0 { 1 } else { 2 };
+            writer.limits.string_bytes = if scenario == 1 { 8 } else { 9 };
+            var doc = goose_wire_tape::DocumentOwner {};
+            var output: u8[>..<] = "!";
+            let result = goose_wire_transcode::transcode_wire(input, goose_wire_model::Format.JSON,
+                goose_wire_model::Format.CBOR, doc, parser, writer, output, goose_wire_transcode::Options {});
+            if scenario == 2 {
+                assert(result.success && writer.accounting.max_depth == 2);
+                assert(output.len == 13 && output[1] == 0x81 && output[2] == (if negative { 0xC3 } else { 0xC2 }));
+                assert(output[3..] == "\x49\x01\x00\x00\x00\x00\x00\x00\x00\x00");
+            } else {
+                assert(!result.success && writer.error.category == goose_wire_error::Category.LimitExceeded && output == "!");
+            }
+            assert(writer.accounting.scratch_bytes == 0 && writer.accounting.result_bytes == 0);
         }
     }
 }

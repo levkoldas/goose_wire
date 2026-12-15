@@ -301,7 +301,33 @@ fn invalid_values_and_limits() {
     assert(!goose_wire_encode::unit(encoder, other));
     assert(other.error.category == goose_wire_error::Category.APIState);
 }
+fn wide_object() {
+    var encoder = goose_wire_direct_json::Encoder {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    restart(encoder, ws, goose_wire_model::Limits { work: 250000, key_work: 160000 });
+    assert(goose_wire_encode::begin_compound(encoder, ws, goose_wire_model::MAP, false, 0, 0));
+    for i in 1024 {
+        var key: u8[>..] = [];
+        format(key, "name\n", 100000 + i);
+        assert(goose_wire_encode::text(encoder, ws, key));
+        if i == 512 {
+            assert(goose_wire_encode::begin_compound(encoder, ws, goose_wire_model::MAP, true, 1, 0));
+            assert(goose_wire_encode::text(encoder, ws, key));
+            assert(goose_wire_encode::unit(encoder, ws));
+            assert(goose_wire_encode::end_compound(encoder, ws));
+        } else { assert(goose_wire_encode::unit(encoder, ws)); }
+    }
+    assert(!goose_wire_encode::text(encoder, ws, "name\n100512"));
+    assert(ws.error.category == goose_wire_error::Category.DuplicateField);
+    assert(!goose_wire_encode::abort(encoder, ws));
+    assert(encoder.output.len == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.result_bytes == 0);
+    restart(encoder, ws, goose_wire_model::Limits { key_work: 0 });
+    assert(goose_wire_encode::begin_compound(encoder, ws, goose_wire_model::MAP, true, 2, 0));
+    assert(goose_wire_encode::text(encoder, ws, "a") && goose_wire_encode::unit(encoder, ws));
+    assert(!goose_wire_encode::text(encoder, ws, "b") && ws.error.category == goose_wire_error::Category.LimitExceeded);
+}
 fn main() {
+    wide_object();
     primitives();
     compounds();
     typed_and_pretty();

@@ -1,6 +1,6 @@
 # Benchmarking goose_wire
 
-[Build the native compiler](build.md) first, then run the commands below from
+Complete the [development build](build.md#development-and-release-build) first, then run the commands below from
 the repository root. The default matrix measures Goose and five independent
 references. Use a **new output directory** for each run. Keep the entire
 directory for review; [release acceptance](acceptance.md) imports four of its
@@ -14,6 +14,20 @@ for the pre-rename results and their limitations.
 - [Complexity qualifications](#qualified-complexity-not-timing-derived-guarantees)
 
 ## Commands
+
+The release matrix below covers JSON, CBOR, MessagePack and Postcard.
+For a separate native columnar microbenchmark, run:
+
+```sh
+compiler/build/reproducible/goose run bench/batches.goose --offline
+```
+
+This checks 4,096 signed IDs and UTF-8 labels using each format's default
+settings, with one warm-up and five measured samples. Each CSV row reports
+wire length, encode and decode times in nanoseconds, and workspace peaks
+in bytes. The timer excludes constructing the batch, stabilizing the input,
+checking decoded buffers and resetting storage. Scratch and result peaks
+are separate logical counters, not RSS. This is not a release measurement.
 
 Focused native smoke (explicitly **not full acceptance**):
 

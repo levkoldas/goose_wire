@@ -776,6 +776,7 @@ fn write_inner<A>(value: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_work
         if !goose_wire_workspace::work(ws, 1, 0) { return false; }
         ws.error.has_token = true;
         ws.error.token = index;
+        let depth = if ws.frames.len > saved.frames { ws.frames[ws.frames.len - 1].position } else { 0 as u64 };
         if token.kind == goose_wire_model::I128 || token.kind == goose_wire_model::U128 {
             return fail(ws, goose_wire_error::Category.UnsupportedCapability, 0, "MessagePack 128-bit integers require an explicit adapter");
         } else if integer_kind(token.kind) {
@@ -783,6 +784,7 @@ fn write_inner<A>(value: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_work
                 if !write_signed(out, token.a as! i64, ws) { return false; }
             } else if !write_unsigned(out, token.a, ws) { return false; }
         } else if token.kind == goose_wire_model::UNIT_STRUCT {
+            if !goose_wire_workspace::output_depth(ws, depth, 1) { return false; }
             if !emit(out, 0x90, 1, ws) { return false; }
         } else if token.kind == goose_wire_model::NULL || token.kind == goose_wire_model::NONE || token.kind == goose_wire_model::UNIT {
             if !emit(out, 0xC0, 1, ws) { return false; }
@@ -820,11 +822,7 @@ fn write_inner<A>(value: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_work
             if token.kind == goose_wire_model::VARIANT_NEWTYPE && token.c != 1 {
                 return fail(ws, goose_wire_error::Category.InvalidLength, 0, "newtype variant requires one child");
             }
-            if token.kind == goose_wire_model::VARIANT_NEWTYPE {
-                if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { token: token.next }, 0) { return false; }
-            }
             if token.kind == goose_wire_model::VARIANT_TUPLE || token.kind == goose_wire_model::VARIANT_STRUCT {
-                let positional = token.kind == goose_wire_model::VARIANT_STRUCT && !options.named_structs;
                 if token.kind == goose_wire_model::VARIANT_STRUCT {
                     var key = index + 1;
                     while key < token.next {
@@ -834,13 +832,10 @@ fn write_inner<A>(value: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_work
                     }
                 }
                 if !header(out, wire_container(token.kind, options.named_structs), token.c, ws) { return false; }
-                if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { token: token.next, state: if positional { 1 } else { 0 } }, 0) { return false; }
             }
         } else if token.kind == goose_wire_model::SOME || token.kind == goose_wire_model::NEWTYPE {
             if token.c != 1 { return fail(ws, goose_wire_error::Category.InvalidLength, 0, "transparent wrapper requires one child"); }
-            if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { token: token.next }, 0) { return false; }
         } else if token.kind == goose_wire_model::SEQUENCE || token.kind == goose_wire_model::TUPLE || token.kind == goose_wire_model::TUPLE_STRUCT || token.kind == goose_wire_model::MAP || token.kind == goose_wire_model::STRUCT {
-            let positional = token.kind == goose_wire_model::STRUCT && !options.named_structs;
             let kind = wire_container(token.kind, options.named_structs);
             if !header(out, kind, token.c, ws) { return false; }
             if token.kind == goose_wire_model::STRUCT && options.named_structs {
@@ -851,9 +846,16 @@ fn write_inner<A>(value: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_work
                     key = value.owner.tokens[value.owner.tokens[key].next].next;
                 }
             }
-            if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { token: token.next, state: if positional { 1 } else { 0 } }, 0) { return false; }
         } else {
             return fail(ws, goose_wire_error::Category.UnsupportedCapability, 0, "model kind requires an explicit MessagePack representation adapter");
+        }
+        if goose_wire_model::compound(token.kind) {
+            let levels = goose_wire_model::compound_nesting(token.kind, goose_wire_model::Format.MessagePack);
+            let positional = !options.named_structs &&
+                (token.kind == goose_wire_model::STRUCT || token.kind == goose_wire_model::VARIANT_STRUCT);
+            if !goose_wire_workspace::output_depth(ws, depth, levels) ||
+               !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame {
+                    token: token.next, position: depth + levels, state: if positional { 1 } else { 0 } }, 0) { return false; }
         }
         index++;
     }

@@ -93,21 +93,7 @@ fn order_u64(a: u64, b: u64) -> i32 {
     return 0;
 }
 fn bytes_compare(a: const u8[:], b: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&) -> i32, bool {
-    if !goose_wire_workspace::key_work(ws, 0, 0) { return 0, false; }
-    var i: i64 = 0;
-    var completed: u64 = 0;
-    while i < min(a.len, b.len) {
-        if !goose_wire_workspace::key_work(ws, 1, i as u64) { return 0, false; }
-        let order: i32 = if a[i] < b[i] { -1 } else if a[i] > b[i] { 1 } else { 0 };
-        i++; completed++;
-        if order != 0 || completed == 128 {
-            if !goose_wire_workspace::cancellation_probe(ws, completed, i as u64) { return 0, false; }
-            completed = 0;
-            if order != 0 { return order, true; }
-        }
-    }
-    if completed != 0 && !goose_wire_workspace::cancellation_probe(ws, completed, i as u64) { return 0, false; }
-    return order_u64(a.len as u64, b.len as u64), true;
+    return goose_wire_name_index::compare_bytes(a, b, ws, 0, true);
 }
 // Iterative lexicographic traversal of normalized nodes; nested map children
 // have already been sorted bottom-up. Scratch is restored, work never is.

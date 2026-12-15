@@ -175,7 +175,7 @@ fn write_shape(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goos
             out.append("    let token = goose_wire_encode::position(doc);\n");
             format(out, "    if !goose_wire_encode::begin_compound(doc, ws, ", if wrapped { goose_wire_derive_policy::variant_kind(item) } else { item.payload_kind }, ", true, ", item.field_count, ", ", if wrapped { item.variant } else { 0 }, ") { return false; }\n");
             if wrapped {
-                out.append("    if !goose_wire_encode::identity(doc, ws, token, ");
+                format(out, "    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", item.type_id, ", ");
                 var type_wire: u8[>..] = []; wire_name(type_wire, graph, plan, meta, side, item.type_id); goose_wire_derive_input::literal(out, type_wire);
                 out.append(", "); var variant_wire: u8[>..] = []; wire_name(variant_wire, graph, plan, meta, side, item.type_id, item.variant); goose_wire_derive_input::literal(out, variant_wire);
                 out.append(") { return false; }\n");
@@ -215,7 +215,7 @@ fn write_shape(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goos
         out.append("    let token = goose_wire_encode::position(doc);\n    if !goose_wire_encode::begin_compound(doc, ws, ");
         out.append(if item.variant < 0 || payload_only { "goose_wire_model::STRUCT" } else { "goose_wire_model::VARIANT_STRUCT" });
         format(out, ", true, count, ", if item.variant < 0 { 0 } else { item.variant }, ") { return false; }\n");
-        out.append("    if !goose_wire_encode::identity(doc, ws, token, ");
+        format(out, "    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", item.type_id, ", ");
         var name: u8[>..] = [];
         wire_name(name, graph, plan, meta, side, item.type_id);
         goose_wire_derive_input::literal(out, name);
@@ -257,6 +257,20 @@ fn writers(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wi
         type_name(out, graph, meta, id as u32);
         if kind != "reference" && kind != "slice" { out.push('&'); }
         out.append(") -> bool {\n");
+        // A model tape normally erases transparent wrappers. Binary schema
+        // readers retain them, so mirror those exact boundaries on write.
+        let delegated = goose_wire_derive_conversion::replaces(side, node.policy, true) ||
+            (kind == "struct" && goose_wire_derive_input::truth(side, node.policy, "transparent")) ||
+            (kind == "reference" && !goose_wire_derive_input::truth(meta, record, "optional"));
+        if delegated && (goose_wire_derive_policy::selected_format(side, "bincode") || goose_wire_derive_policy::selected_format(side, "borsh")) {
+            out.append("    const if same<E, goose_wire_tape::DocumentOwner> {\n        if goose_wire_model::positional_variants(ws.format) {\n");
+            format(out, "            return goose_wire_encode::begin_compound(doc, ws, goose_wire_model::NEWTYPE, true, 1, model_type_", id, ") && write_content_", id, "(doc, ws, value) && goose_wire_encode::end_compound(doc, ws);\n        }\n    }\n    return write_content_", id, "(doc, ws, value);\n}\n");
+            if node.cyclic { out.append("recursive "); }
+            format(out, "fn write_content_", id, "<E>(doc: E&, ws: goose_wire_workspace::DecodeWorkspace&, value: ");
+            type_name(out, graph, meta, id as u32);
+            if kind != "reference" && kind != "slice" { out.push('&'); }
+            out.append(") -> bool {\n");
+        }
         if goose_wire_derive_conversion::replaces(side, node.policy, true) {
             if !goose_wire_derive_conversion::writer(out, graph, plan, meta, side, id as u32) { return false; }
         } else if goose_wire_derive_capture::kind(meta, record) != 0 { goose_wire_derive_capture::writer(out, graph, meta, id as u32); }
@@ -502,7 +516,7 @@ fn span_reader(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goos
     type_name(out, graph, meta, id);
     out.append(" {\n    let cursor = field_cursor(parent, ws, index, Failure);\n    let token, valid = goose_wire_decode::peek(cursor, ws);\n    if !valid { Failure(); }\n");
     if goose_wire_derive_input::string(meta, record, "kind") == "array" && graph.nodes[id].decode_needed {
-        format(out, "    if kind == goose_wire_model::BYTES && token.kind == goose_wire_model::SEQUENCE && cursor.value.owner.format == goose_wire_model::Format.JSON { return read_", id, "(cursor, ws, borrowing, Failure); }\n");
+        format(out, "    if kind == goose_wire_model::BYTES && token.kind == goose_wire_model::SEQUENCE && goose_wire_model::json_family(cursor.value.owner.format) { return read_", id, "(cursor, ws, borrowing, Failure); }\n");
     } else if goose_wire_derive_input::string(meta, record, "kind") == "slice" {
         out.append("    let native, ok = goose_wire_borrowed::decode_span(cursor, ws, kind, borrowing);\n    if !ok { Failure(); }\n    let bytes = native.bytes;\n");
         length_check(out, meta, record, "bytes.len as u64");

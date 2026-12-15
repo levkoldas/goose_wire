@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 452b45b..5ef48ce 100644
+index ae51598..25432a2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -22,6 +22,7 @@ add_executable(goose
+@@ -24,6 +24,7 @@ add_executable(goose
      src/build.h
      src/packages.h
      src/json.h
@@ -11,19 +11,25 @@ index 452b45b..5ef48ce 100644
      src/lsp_rpc.h
      src/lsp_analysis.h
 diff --git a/cmake/version.cmake b/cmake/version.cmake
-index 2bfdaa1..5cec996 100644
+index 7eaf350..ea0c750 100644
 --- a/cmake/version.cmake
 +++ b/cmake/version.cmake
-@@ -12,7 +12,14 @@ if(NOT VERSION)
-         set(VERSION "unknown")
-     endif()
+@@ -23,7 +23,20 @@ endif()
+ if(NOT VERSION)
+     set(VERSION "unknown")
  endif()
 -set(text "#define GOOSE_VERSION \"${VERSION}\"\n")
-+execute_process(COMMAND git rev-parse HEAD
-+                WORKING_DIRECTORY "${SRC}"
-+                OUTPUT_VARIABLE REVISION OUTPUT_STRIP_TRAILING_WHITESPACE
-+                RESULT_VARIABLE revision_result ERROR_QUIET)
-+if(NOT revision_result EQUAL 0 OR NOT REVISION)
++set(REVISION "")
++if(EXISTS "${SRC}/.git")
++    execute_process(COMMAND git rev-parse HEAD
++                    WORKING_DIRECTORY "${SRC}"
++                    OUTPUT_VARIABLE REVISION OUTPUT_STRIP_TRAILING_WHITESPACE
++                    RESULT_VARIABLE revision_result ERROR_QUIET)
++    if(NOT revision_result EQUAL 0)
++        set(REVISION "")
++    endif()
++endif()
++if(NOT REVISION)
 +    set(REVISION "unknown")
 +endif()
 +set(text "#define GOOSE_VERSION \"${VERSION}\"\n#define GOOSE_REVISION \"${REVISION}\"\n")
@@ -31,10 +37,10 @@ index 2bfdaa1..5cec996 100644
  if(EXISTS "${OUT}")
      file(READ "${OUT}" old)
 diff --git a/docs/command_line.md b/docs/command_line.md
-index 21fc723..3f11e98 100644
+index 6f71234..8ef5b36 100644
 --- a/docs/command_line.md
 +++ b/docs/command_line.md
-@@ -38,6 +38,7 @@ goose file.goose [options] [-- program args...]
+@@ -37,6 +37,7 @@ goose file.goose [options] [-- program args...]
  | `goose run file.goose` | Compile the program and run it in this process ([§2](#2-running-a-program)). `goose file.goose` is the same. |
  | `goose build file.goose` | Build an executable, or with `--shared` a shared library, using a C compiler on this machine ([§3](#3-building-an-executable)). |
  | `goose check file.goose` | Parse and typecheck the program, and write and run nothing ([§4](#4-checking-a-program)). |
@@ -42,7 +48,7 @@ index 21fc723..3f11e98 100644
  | `goose fetch file.goose` | Fetch the packages the program declares ([§7](#7-packages)). |
  | `goose format file.goose\|dir...` | Rewrite files in the standard layout ([§9](#9-formatting)). |
  | `goose toolchain` | Report the C compiler, cmake and git found, and `GOOSE_HOME` ([§11](#11-toolchain-version-help-and-completion)). |
-@@ -188,6 +189,72 @@ and exit code 1 when it is not. It takes the options in
+@@ -194,6 +195,72 @@ and exit code 1 when it is not. It takes the options in
  editor or another tool the errors as data ([§6](#6-what-goose-prints)), and
  with `--stacks` a check also reports the program's data stacks.
  
@@ -116,30 +122,30 @@ index 21fc723..3f11e98 100644
  
  These options have the same meaning for `goose run`, `goose build`,
 diff --git a/docs/reference.md b/docs/reference.md
-index 632d200..1f9a65b 100644
+index f934205..af33e05 100644
 --- a/docs/reference.md
 +++ b/docs/reference.md
-@@ -4221,6 +4221,7 @@ standard library, written in Goose under `stdlib/` and documented in
+@@ -4745,6 +4745,7 @@ standard library, written in Goose under `stdlib/` and documented in
  | `assert(c)` | aborts unless `c`, a `bool` or an optional, which it narrows | [20](#stopping-the-program) |
  | `abort(msg)`, `exit(code)` | end the program; neither returns | [20](#stopping-the-program) |
  | `copy(x) -> T` | a fresh copy of the stored value `x` names | [4](#copies-are-visible) |
 +| `storage_size(x) -> u64` | packed inline storage bytes of a fixed or frozen value (or plain reference), including its owned variable fields but not borrowed targets; no copy or byte exposure; root/resizable owners are rejected | [4](#copies-are-visible) |
  | `default<T>() -> T` | the value a fixed-size `T` has before anything is written to it, declared defaults applied | [8](#field-defaults) |
- | `hardware_threads()`, `thread_spawn(worker, args…)`, `thread_spawn_contained(worker, args…)`, `thread_wait(id)`, `thread_wait(id, msg)` | workers | [22](#22-threads) |
- | `qput(v)`, `qget<T>()`, `qpoll<T>()`, `qlimit<T>(n)` | the typed queues | [22](#22-threads) |
+ | `take(place) -> T`, `replace(place, v) -> T` | the linear value a place holds, leaving it empty or holding `v` | [14](#linear-handles) |
+ | `resume(frame) -> Y, bool`, `resume(frame, x) -> Y, bool`, `result(frame) -> R` | run a coroutine to its next yield or its end; what a finished one returned | [17](#coroutines) |
 diff --git a/src/ast.h b/src/ast.h
-index 0b28988..95e9c36 100644
+index 7a5494d..a731924 100644
 --- a/src/ast.h
 +++ b/src/ast.h
-@@ -400,6 +400,7 @@ struct Field {
-     bool isconst = false;       // "let" field: const after construction.
-     bool ispad = false;         // pad n / bare pad (padsize -1 = align next field).
-     int64_t padsize = -1;
+@@ -416,6 +416,7 @@ struct Field {
+     // literal takes no initializer for it and leaves it zero. The state of
+     // a coroutine's frame (SStruct::coro).
+     bool hidden = false;
 +    Line end;                   // One past the complete field, excluding its comma.
  };
  
  struct FieldInit {
-@@ -1593,6 +1594,7 @@ struct SVariant {
+@@ -1742,6 +1743,7 @@ struct SVariant {
      string_view doc;            // As SFunction::doc.
      vector<Field> fields;
      bool has_payload = false;   // Distinguishes "Point" from "Point {}".
@@ -148,22 +154,30 @@ index 0b28988..95e9c36 100644
  
  struct SEnum {
 diff --git a/src/builtins.h b/src/builtins.h
-index 57ba35e..686f2b2 100644
+index 29930c4..efe3dd2 100644
 --- a/src/builtins.h
 +++ b/src/builtins.h
-@@ -85,6 +85,7 @@ inline int RecvKindOf(TypeExpr *t) {
+@@ -86,6 +86,7 @@ inline int RecvKindOf(TypeExpr *t) {
      F(B_QLIMIT,           "qlimit",           1,  1,   "",   "",  0,              "",            BF_TYARGS) \
      F(B_DEFAULT,          "default",          0,  0,   "",   "",  0,              "",            BF_TYARGS) \
      F(B_COPY,             "copy",             1,  1,   "",   "",  0,              "",            0) \
 +    F(B_STORAGE_SIZE,     "storage_size",     1,  1,   "",   "",  0,              "",            0) \
-     F(B_MOVE_FROM,        "move_from",        2,  2,   "",   "",  BR_SLICE,       "",            BF_MEMBER | BF_WRITE) \
+     F(B_MOVE_FROM,        "move_from",        2,  2,   "",   "",  BR_SLICE,       "",            BF_MEMBER | BF_WRITE | BF_FIXELEM) \
      F(B_TO_BYTES,         "to_bytes",         1,  2,   "",   "",  BR_ANY,         "append to",   BF_MEMBER | BF_OUTARG) \
      F(B_BYTES_OF,         "bytes_of",         1,  1,   "",   "",  BR_ANY,         "",            BF_MEMBER) \
+@@ -182,6 +183,7 @@ inline constexpr BuiltinDoc builtindocs[] = {
+     { B_QLIMIT, "qlimit<T>(n: i64)", "Sets the typed queue for `T` to hold at most `n` messages (`n > 0`)." },
+     { B_DEFAULT, "default<T>() -> T", "Returns the value a fixed-size `T` has before anything is written to it, declared field defaults applied." },
+     { B_COPY, "copy(x: T) -> T", "Returns a fresh copy of the stored value or reference `x` names." },
++    { B_STORAGE_SIZE, "storage_size(x: T) -> u64", "Returns the stored byte size of a fixed or frozen value, dereferencing a plain reference." },
+     { B_MOVE_FROM, "move_from(dst: T[:], src: T[:])", "Copies fixed-size elements from `src` into equal-length slice `dst` with overlap-safe ordering." },
+     { B_TO_BYTES, "to_bytes(a) -> u8[>..]\nto_bytes(a, out)", "Builds a framed image of array or slice `a` (a varint byte count then its element region), fresh as `u8[>..]` or appended to growable `u8` array `out`." },
+     { B_BYTES_OF, "bytes_of(a) -> const u8[:]", "Returns the element region of array or slice `a` alone as a read-only `const u8[:]` view without copying." },
 diff --git a/src/codegen.h b/src/codegen.h
-index 424225f..660a981 100644
+index 708eb0b..f4a3573 100644
 --- a/src/codegen.h
 +++ b/src/codegen.h
-@@ -1143,7 +1143,9 @@ struct CodeGen {
+@@ -1300,7 +1300,9 @@ struct CodeGen {
      // top, bumping it. All branches of value-producing control constructs
      // construct to the same destination; calls pass the stack down.
  
@@ -175,7 +189,7 @@ index 424225f..660a981 100644
      void EmitValStore(const string &stk, TypeExpr *t, const string &x);
      void StoreWhole(const string &p, TypeExpr *t, const string &x);
 diff --git a/src/codegen_builtins.h b/src/codegen_builtins.h
-index d27dbf4..2c0c1fe 100644
+index e01cc48..86bde59 100644
 --- a/src/codegen_builtins.h
 +++ b/src/codegen_builtins.h
 @@ -88,6 +88,22 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
@@ -210,7 +224,7 @@ index d27dbf4..2c0c1fe 100644
              return {};
          }
          case B_TO_BYTES: return EmitToBytes(an, d0, ln);
-@@ -369,7 +385,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -381,7 +397,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
                      L("if (", v.len, " <= 0) gs_abort(GS_E_POP, ", LocArgs(ln), ");");
                  L(v.lenlv, "--;");
                  // The array tops its stack: the element region ends at top.
@@ -219,7 +233,7 @@ index d27dbf4..2c0c1fe 100644
                  at = Top(lv.stk);
              } else {
                  auto nl = T();
-@@ -404,7 +420,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -416,7 +432,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
                LocArgs(ln), ");");
              L(v.lenlv, " = (", LenCast(lv), ")(", ol, " - (int64_t)(", nn, "));");
              if (ak == A_GROWSHRINK || ak == A_GROW)
@@ -228,7 +242,7 @@ index d27dbf4..2c0c1fe 100644
              return {};
          }
          case B_RESIZE: {
-@@ -434,7 +450,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -446,7 +462,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
              ind++;
              L(v.lenlv, " = (", LenCast(lv), ")", nn, ";");
              if (ak == A_GROWSHRINK || ak == A_GROW)
@@ -237,7 +251,7 @@ index d27dbf4..2c0c1fe 100644
              ind--;
              L("} else if (", nn, " > ", ol, ") {");
              ind++;
-@@ -482,7 +498,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -494,7 +510,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
                      ind--;
                      L("}");
                  }
@@ -246,7 +260,7 @@ index d27dbf4..2c0c1fe 100644
                  L(v.lenlv, " = (", LenCast(lv), ")", nn, ";");
              }
              ind--;
-@@ -499,7 +515,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -511,7 +527,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
              auto ak = lv.t->arr->akind;
              if (ak == A_GROWSHRINK || ak == A_GROW) {
                  NoteLen(lv.stk, v.lenlv, lv.lenroot);
@@ -255,7 +269,7 @@ index d27dbf4..2c0c1fe 100644
              }
              L(v.lenlv, " = 0;");
              return {};
-@@ -518,7 +534,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
+@@ -530,7 +546,7 @@ inline vector<string> CodeGen::EmitBuiltin(Call *c, Dst d0) {
              auto i = T();
              L("int64_t ", i, " = GS_IDX(", x, ", ", lv.lenlv, ", ", LocArgs(ln), ");");
              L("*(gs_i64 *)", Top(lv.flstk), " = ", i, ";");
@@ -264,7 +278,7 @@ index d27dbf4..2c0c1fe 100644
              L(lv.fl, ".len++;");
              return {};
          }
-@@ -749,8 +765,8 @@ inline void CodeGen::EmitAppend(vector<Node *> &an, Line ln) {
+@@ -794,8 +810,8 @@ inline void CodeGen::EmitAppend(vector<Node *> &an, Line ln) {
          GenAny(src, Dst { DK_STACK, lv.stk, st });
          L("int64_t ", nn, " = *(gs_u32 *)(", base, " + 4);");
          L("int64_t ", bytes, " = ", nn, " * ", FixedSize(elem), ";");
@@ -275,7 +289,7 @@ index d27dbf4..2c0c1fe 100644
          L(v.lenlv, " += ", nn, ";");
          return;
      }
-@@ -829,7 +845,7 @@ inline vector<string> CodeGen::EmitAlloc(Call *c, vector<Node *> &an, Line ln) {
+@@ -874,7 +890,7 @@ inline vector<string> CodeGen::EmitAlloc(Call *c, vector<Node *> &an, Line ln) {
      L("if (", lv.fl, ".len > 0) {");
      ind++;
      L(lv.fl, ".len--;");
@@ -284,7 +298,7 @@ index d27dbf4..2c0c1fe 100644
      L(iv, " = *(gs_i64 *)", Top(lv.flstk), ";");
      ind--;
      L("} else {");
-@@ -843,7 +859,7 @@ inline vector<string> CodeGen::EmitAlloc(Call *c, vector<Node *> &an, Line ln) {
+@@ -888,7 +904,7 @@ inline vector<string> CodeGen::EmitAlloc(Call *c, vector<Node *> &an, Line ln) {
      L("if (", iv, " == ", lv.lenlv, ") {");
      ind++;
      L(lv.lenlv, "++;");
@@ -293,7 +307,7 @@ index d27dbf4..2c0c1fe 100644
      ind--;
      L("}");
      if (c->builtin == B_ALLOC_INDEX) return { iv };
-@@ -923,7 +939,7 @@ inline vector<string> CodeGen::EmitSlicePool(Call *c, vector<Node *> &an, Line l
+@@ -968,7 +984,7 @@ inline vector<string> CodeGen::EmitSlicePool(Call *c, vector<Node *> &an, Line l
          auto ni = T();
          L("int64_t ", ni, " = gs_spans_regrow(", SpanArgs(lv), ", ", lv.lenlv, ", ", i, ", ", ol,
            ", ", n, ");");
@@ -302,7 +316,7 @@ index d27dbf4..2c0c1fe 100644
            ", (size_t)(", ol, " * ", esz, "));");
          L(i, " = ", ni, ";");
          ind--;
-@@ -1244,7 +1260,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
+@@ -1290,7 +1306,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
                     "        ", hdr, ".len = *(gs_i64 *)p;\n",
                     "        GS_MEMCPY(", stk, ".top, p + 8 + ", pre,
                     ", (size_t)(sz - 8 - ", pre, "));\n",
@@ -311,7 +325,7 @@ index d27dbf4..2c0c1fe 100644
              args.push_back(a);
              args.push_back(cat("&", stk));
          } else if (IsBytesT(pt)) {
-@@ -1290,7 +1306,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
+@@ -1336,7 +1352,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
                         "        ", th, ".len = *(gs_i64 *)img;\n",
                         "        GS_MEMCPY(", stk, "->top, img + 8 + ", pre, ", (size_t)(sz - 8 - ",
                         pre, "));\n",
@@ -320,7 +334,7 @@ index d27dbf4..2c0c1fe 100644
              } else if (d->reusable) {
                  // [count][elements][freelist count][entries]: fixed-size
                  // elements, so the element bytes are the count's.
-@@ -1302,18 +1318,18 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
+@@ -1348,18 +1364,18 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
                         "        ", gn, ".base = ", stk, "->top;\n",
                         "        ", gn, ".len = cnt;\n",
                         "        GS_MEMCPY(", stk, "->top, img + 8, (size_t)ebytes);\n",
@@ -342,7 +356,7 @@ index d27dbf4..2c0c1fe 100644
              }
          } else if (IsBytesT(d->type)) {
              auto stk = gstks[d];
-@@ -1321,7 +1337,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
+@@ -1367,7 +1383,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
              Append(b, "        gs_stack_init(", stk, ");\n",
                     "        ", gn, " = ", stk, "->top;\n",
                     "        GS_MEMCPY(", stk, "->top, img, (size_t)sz);\n",
@@ -351,7 +365,7 @@ index d27dbf4..2c0c1fe 100644
          } else {
              Append(b, "        GS_MEMCPY(&", gn, ", img, (size_t)sz);\n");
          }
-@@ -1329,7 +1345,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
+@@ -1375,7 +1391,7 @@ inline void CodeGen::EmitThreadThunk(FnSpec *sp, int64_t stacks) {
      }
      string argstr;
      for (size_t i = 0; i < args.size(); i++) Append(argstr, i ? ", " : "", args[i]);
@@ -361,7 +375,7 @@ index d27dbf4..2c0c1fe 100644
      thunkregions[sp] = regions;
  }
 diff --git a/src/codegen_calls.h b/src/codegen_calls.h
-index 67b6cab..56b2540 100644
+index 5266279..e3dc0bb 100644
 --- a/src/codegen_calls.h
 +++ b/src/codegen_calls.h
 @@ -29,9 +29,9 @@ inline void CodeGen::EmitSlidePrefix(const string &base, IntStorage ls, const st
@@ -376,7 +390,7 @@ index 67b6cab..56b2540 100644
  }
  
  inline vector<string> CodeGen::EmitCall(Call *c, Dst d0, vector<Dst> *alldst) {
-@@ -696,10 +696,10 @@ inline void CodeGen::EmitReprefix(FnSpec *sp, const Dst &dd, const string &base,
+@@ -819,10 +819,10 @@ inline void CodeGen::EmitReprefix(FnSpec *sp, const Dst &dd, const string &base,
          L("int64_t ", ms, " = ", IntSize(ls), ";");
          writepref = cat("*(", IntCT(ls), " *)", base, " = (", IntCT(ls), ")", count, ";");
      }
@@ -390,10 +404,10 @@ index 67b6cab..56b2540 100644
  
  inline void CodeGen::EmitRfCheck(FnSpec *callee) {
 diff --git a/src/codegen_frames.h b/src/codegen_frames.h
-index e3f8ad0..8960abf 100644
+index b4cef2a..63f04f6 100644
 --- a/src/codegen_frames.h
 +++ b/src/codegen_frames.h
-@@ -1037,7 +1037,7 @@ inline void CodeGen::PushSc(int kind) {
+@@ -1054,7 +1054,7 @@ inline void CodeGen::PushSc(int kind) {
  inline void CodeGen::EmitRestores(const CScope &s) {
      if (s.defers.empty()) {
          for (auto i = (int)s.saves.size() - 1; i >= 0; i--)
@@ -402,7 +416,7 @@ index e3f8ad0..8960abf 100644
          return;
      }
      // A deferred body registered after k saves runs after those made later
-@@ -1048,7 +1048,7 @@ inline void CodeGen::EmitRestores(const CScope &s) {
+@@ -1065,7 +1065,7 @@ inline void CodeGen::EmitRestores(const CScope &s) {
      auto di = (int)defers.size() - 1;
      for (auto k = (int)saves.size(); k >= 0; k--) {
          for (; di >= 0 && (int)defers[di].first == k; di--) EmitDeferBody(defers[di].second);
@@ -411,30 +425,40 @@ index e3f8ad0..8960abf 100644
      }
      assert(di < 0);
  }
+@@ -1161,7 +1161,7 @@ inline void CodeGen::EmitAbandons(const CScope &s, int to, const string &valstk,
+             L("if (", cond, ") {");
+             ind++;
+         }
+-        L(Top(a.stk), " = ", a.base, ";");
++        L("GS_STACK_SET(", Top(a.stk), ", ", a.base, ");");
+         L(a.lenlv, " = 0;");
+         if (!cond.empty()) {
+             ind--;
 diff --git a/src/codegen_nodes.h b/src/codegen_nodes.h
-index dcecf39..6b6742a 100644
+index 22a996b..d978dd9 100644
 --- a/src/codegen_nodes.h
 +++ b/src/codegen_nodes.h
-@@ -914,12 +914,12 @@ inline void Assign::CgStmt(CodeGen &cg) {
-         // then construct the new contents in place (§4.4).
+@@ -1055,13 +1055,13 @@ inline void Assign::CgStmt(CodeGen &cg) {
          if (cg.IsFrameObj(t) && lv.val) {
              assert(!lv.stk.empty());
--            cg.L(cg.TopW(lv.stk), " = ", cg.FoTailHdr(t, lv.s), ".base;");
-+            cg.L("GS_STACK_SET(", cg.TopW(lv.stk), ", ", cg.FoTailHdr(t, lv.s), ".base);");
+             auto th = cg.FoTailHdr(t, lv.s);
+-            cg.L(cg.TopW(lv.stk), " = ", th, ".base;");
++            cg.L("GS_STACK_SET(", cg.TopW(lv.stk), ", ", th, ".base);");
+             CodeGen::Abandoning ab(cg, { lv.stk, cat(th, ".base"), cat(th, ".len") });
              cg.GenConstruct(rhs, lv.stk, lv.t, lv.s);
              return;
          }
          assert(!lv.val && !lv.stk.empty() && !lv.lenlv.empty());
 -        cg.L(cg.TopW(lv.stk), " = ", lv.s, ";");
 +        cg.L("GS_STACK_SET(", cg.TopW(lv.stk), ", ", lv.s, ");");
-         // A frame object's type here is the tail of a value that is not one.
-         if (cg.IsFrameObj(t)) cg.GenFoAsBytes(rhs, lv.stk, t, lv.lenlv);
-         else cg.GenConstruct(rhs, lv.stk, lv.t, lv.lenlv);
+         // A frame object's type here is the tail of a value that is not one,
+         // whose fixed fields lie in front of the tail's elements.
+         if (cg.IsFrameObj(t)) {
 diff --git a/src/codegen_stmts.h b/src/codegen_stmts.h
-index a5aff80..697488b 100644
+index 7292006..7d59efb 100644
 --- a/src/codegen_stmts.h
 +++ b/src/codegen_stmts.h
-@@ -641,8 +641,8 @@ inline void CodeGen::LandValue(const string &stk, const string &top0, const stri
+@@ -667,8 +667,8 @@ inline void CodeGen::LandValue(const string &stk, const string &top0, const stri
      ind++;
      auto n = T();
      L("int64_t ", n, " = (int64_t)(", Top(stk), " - ", start, ");");
@@ -445,7 +469,7 @@ index a5aff80..697488b 100644
      if (t && IsFrameObj(t)) {
          auto th = FoTailHdr(t, lenlv);
          L(th, ".base = ", top0, " + (", th, ".base - ", start, ");");
-@@ -1049,10 +1049,10 @@ inline void CodeGen::EmitPrefixPatch(const string &pref, IntStorage ls, const st
+@@ -1083,10 +1083,10 @@ inline void CodeGen::EmitPrefixPatch(const string &pref, IntStorage ls, const st
      auto tmp = T(), ms = T();
      L("uint8_t ", tmp, "[10];");
      L("int64_t ", ms, " = gs_uleb_write(", tmp, ", (uint64_t)(", count, "));");
@@ -458,24 +482,11 @@ index a5aff80..697488b 100644
      ind--;
      L("}");
  }
-diff --git a/src/codegen_values.h b/src/codegen_values.h
-index 040eed6..c1d5251 100644
---- a/src/codegen_values.h
-+++ b/src/codegen_values.h
-@@ -1353,7 +1353,7 @@ inline void CodeGen::GenBranch(Node *n, bool when, string lbl, int exitscope) {
-         auto restores = false;
-         if (exitscope >= 0)
-             for (auto i = exitscope; i < (int)cscopes.size(); i++)
--                restores = restores || !cscopes[i].saves.empty();
-+                restores = restores || !cscopes[i].saves.empty() || !cscopes[i].defers.empty();
-         if (!restores) {
-             L(c.empty() ? "" : cat("if (", c, ") "), "goto ", lbl, ";");
-             return;
 diff --git a/src/main.cpp b/src/main.cpp
-index 7d9ca36..27ce333 100644
+index 1c15a30..74cc75b 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -51,6 +51,7 @@
+@@ -57,6 +57,7 @@
  #include "native.h"
  #include "format.h"
  #include "lsp_rpc.h"
@@ -483,7 +494,7 @@ index 7d9ca36..27ce333 100644
  #include "lsp_analysis.h"
  #include "lsp_workspace.h"
  #include "lsp_features.h"
-@@ -714,6 +715,7 @@ Commands:
+@@ -749,6 +750,7 @@ Commands:
               file.goose does too.
    build      Build an executable or shared library with a C compiler.
    check      Parse and typecheck a program, and run nothing.
@@ -491,7 +502,7 @@ index 7d9ca36..27ce333 100644
    fetch      Fetch the packages a program declares.
    format     Rewrite Goose files in the standard layout.
    toolchain  Report the C compiler, cmake and git found, and GOOSE_HOME.
-@@ -795,6 +797,24 @@ nothing.
+@@ -835,6 +837,24 @@ nothing.
  
  Options:
  )", COMPILEOPTIONS);
@@ -516,7 +527,7 @@ index 7d9ca36..27ce333 100644
      if (topic == "fetch") return
  R"(usage: goose fetch [--update] file.goose
  
-@@ -1058,8 +1078,8 @@ CodeGen::StackConfig StackConfigOf(const vector<string> &cdefines) {
+@@ -1101,8 +1121,8 @@ CodeGen::StackConfig StackConfigOf(const vector<string> &cdefines) {
  }
  
  // The commands, in the order the help lists them.
@@ -527,9 +538,9 @@ index 7d9ca36..27ce333 100644
  
  // The edit distance between two words, for the command a mistyped one meant.
  static size_t EditDistance(string_view a, string_view b) {
-@@ -1379,14 +1399,30 @@ int Main(int argc, char **argv) {
-     // level, unless --debug (Builder::CFlags).
-     auto optlevel = 2;
+@@ -1436,14 +1456,30 @@ int Main(int argc, char **argv) {
+     // unless an -O asks for it.
+     auto optlevel = -1;
      vector<string> cdefines, progargs, includenames, files;
 +    vector<string> describeroots, describecallables;
      for (int i = firstarg; i < argc; i++) {
@@ -559,7 +570,7 @@ index 7d9ca36..27ce333 100644
          else if (arg == "--tokens") tokens = true;
          else if (arg == "--parse") parseonly = true;
          else if (arg == "--roundtrip") roundtrip = true;
-@@ -1516,6 +1552,13 @@ int Main(int argc, char **argv) {
+@@ -1573,6 +1609,13 @@ int Main(int argc, char **argv) {
              return 1;
          }
      }
@@ -573,7 +584,7 @@ index 7d9ca36..27ce333 100644
      if (shared && verb != "build") {
          fprintf(stderr, "--shared is an option of goose build\n");
          return 1;
-@@ -1615,6 +1658,8 @@ int Main(int argc, char **argv) {
+@@ -1672,6 +1715,8 @@ int Main(int argc, char **argv) {
          // The parser reported what it recovered from as it went; nothing
          // further is asked of a program with a syntax error.
          if (!ast.errors.empty()) return 1;
@@ -582,7 +593,7 @@ index 7d9ca36..27ce333 100644
          if (dumpdocs) {
              string s;
              DumpDocs(ast, s);
-@@ -1655,6 +1700,14 @@ int Main(int argc, char **argv) {
+@@ -1710,6 +1755,14 @@ int Main(int argc, char **argv) {
              if (stats) fprintf(msgs, "roundtrip ok: %d bytes of dump\n", (int)dumped.size());
          }
          if (parseonly) return 0;
@@ -597,7 +608,7 @@ index 7d9ca36..27ce333 100644
          TypeCheckProgram(ast, library, nocgen);
          // The checker reported the errors it went on past, root by root.
          if (!ast.errors.empty()) return 1;
-@@ -1919,7 +1972,8 @@ int Main(int argc, char **argv) {
+@@ -1997,7 +2050,8 @@ int Main(int argc, char **argv) {
              }
              code = 1;
          }
@@ -608,10 +619,10 @@ index 7d9ca36..27ce333 100644
      };
      if (!multitest) return run(files[0]);
 diff --git a/src/parser.h b/src/parser.h
-index 29eec8e..f2dabd2 100644
+index f301591..ac515bd 100644
 --- a/src/parser.h
 +++ b/src/parser.h
-@@ -620,6 +620,7 @@ struct Parser {
+@@ -743,6 +743,7 @@ struct Parser {
                  if (constq) f.type = ast.ConstOf(f.type);
                  if (IsNext(T_ASSIGN)) f.defaultval = ParseExpr();
              }
@@ -619,7 +630,7 @@ index 29eec8e..f2dabd2 100644
              fields.push_back(f);
              KeepMember(kept);
              if (!IsNext(T_COMMA)) break;
-@@ -659,6 +660,7 @@ struct Parser {
+@@ -782,6 +783,7 @@ struct Parser {
                      ParseFieldList(v.fields, "variant body");
                      Expect(T_RCURLY, "enum variant");
                  }
@@ -627,7 +638,7 @@ index 29eec8e..f2dabd2 100644
                  en->variants.push_back(v);
                  KeepMember(&kept);
                  if (!IsNext(T_COMMA)) break;
-@@ -876,7 +878,8 @@ struct Parser {
+@@ -1052,7 +1054,8 @@ struct Parser {
                  if (sf->cname.empty()) sf->cname = string(sf->name);
                  // The runtime entry points that read every stack top through
                  // the registry rather than through their arguments.
@@ -694,7 +705,7 @@ index ae7490b..8c48492 100644
 +
  #endif
 diff --git a/src/runtime/runtime.h b/src/runtime/runtime.h
-index 892ab96..fa89a29 100644
+index d451096..5221195 100644
 --- a/src/runtime/runtime.h
 +++ b/src/runtime/runtime.h
 @@ -130,7 +130,7 @@ typedef double gs_f64 GS_ALIGN1;
@@ -706,7 +717,7 @@ index 892ab96..fa89a29 100644
  #endif
  /* §10.4 caps a stack reservation at 2^48 bytes, which is what lets the
     compiler treat every size, count and index as fitting in 48 bits: the
-@@ -394,11 +394,22 @@ static inline int gs_simd_level(void) {
+@@ -412,11 +412,22 @@ static inline int gs_simd_level(void) {
     macros compile to the stores alone or to the library call alone; the
     stores name d and s several times, which the compiler's operands allow
     (addresses of locals, fields, elements and data-stack tops). */
@@ -730,7 +741,7 @@ index 892ab96..fa89a29 100644
      (GS_KSZ(n, 8, 8) ? (void)GS_CP(uint64_t, d, s, 0) \
       : GS_KSZ(n, 4, 4) ? (void)GS_CP(uint32_t, d, s, 0) \
       : GS_KSZ(n, 1, 1) ? (void)GS_CP(uint8_t, d, s, 0) \
-@@ -421,9 +432,16 @@ static inline int gs_simd_level(void) {
+@@ -439,9 +450,16 @@ static inline int gs_simd_level(void) {
                                    GS_AT(uint64_t, d, (n) - 16) = 0, GS_AT(uint64_t, d, (n) - 8) = 0) \
       : (void)memset((d), 0, (n)))
  #else
@@ -748,7 +759,7 @@ index 892ab96..fa89a29 100644
  
  /* Unaligned loads of 4 and 8 bytes. */
  #ifdef __TINYC__
-@@ -449,6 +467,10 @@ static uint64_t gs_bytemask(int64_t k) {
+@@ -467,6 +485,10 @@ static uint64_t gs_bytemask(int64_t k) {
     on the length; as the C library's memcpy, it takes runs that do not
     overlap. */
  static void gs_memcpy(void *dst, const void *src, size_t n) {
@@ -759,7 +770,7 @@ index 892ab96..fa89a29 100644
      uint8_t *d = (uint8_t *)dst;
      const uint8_t *s = (const uint8_t *)src;
      if (n <= 16) {
-@@ -474,9 +496,13 @@ static void gs_memcpy(void *dst, const void *src, size_t n) {
+@@ -492,9 +514,13 @@ static void gs_memcpy(void *dst, const void *src, size_t n) {
          return;
      }
      memcpy(dst, src, n);
@@ -773,7 +784,7 @@ index 892ab96..fa89a29 100644
      if (n) memmove(dst, src, n);
  }
  
-@@ -909,6 +935,66 @@ typedef struct {
+@@ -927,6 +953,66 @@ typedef struct {
      uint8_t *top;
  } gs_stack;
  
@@ -840,7 +851,7 @@ index 892ab96..fa89a29 100644
  /* The program defines what goose.h gives C compiled on its own (gs_stack
     here, gs_rhdr, gs_rref and gs_bld_append after the generated types), so
     an --include header including it gets nothing more. */
-@@ -1050,11 +1136,10 @@ static void gs_rt_stats(void) {
+@@ -1132,11 +1218,10 @@ static void gs_rt_stats(void) {
  }
  
  #if GS_NEED_THREADS
@@ -855,7 +866,7 @@ index 892ab96..fa89a29 100644
  
  /* What the thread program holds once it has returned or aborted; the
 diff --git a/src/runtime/runtime_ext.h b/src/runtime/runtime_ext.h
-index fe70785..dd7aa85 100644
+index 77aef9a..08ed7fa 100644
 --- a/src/runtime/runtime_ext.h
 +++ b/src/runtime/runtime_ext.h
 @@ -22,11 +22,19 @@ typedef struct { uint8_t *data; int64_t len; } sl_u8;
@@ -880,8 +891,35 @@ index fe70785..dd7aa85 100644
  /* ffi's cstr and bytes (stdlib/ffi.goose): the bytes at a pointer a C
     library handed back as a u64, copied into a builder, so nothing foreign
     is a Goose value without a copy. The pointer is trusted as every extern
-@@ -324,6 +332,10 @@ static uint64_t gs_byte_swap64(uint64_t x) {
- GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out);
+@@ -283,7 +291,7 @@ static uint64_t gs_mul_hi(uint64_t a, uint64_t b) {
+    curves 5-9% faster than with the halves apart. GCC 9 made slower code of
+    it than of the high half from gs_mul_hi and the low one from a * b, which
+    older GCCs keep. */
+-static uint64_t gs_mul_wide(uint64_t a, uint64_t b, uint64_t *lo) {
++static uint64_t gs_mul_wide(uint64_t a, uint64_t b, gs_u64 *lo) {
+ #if (defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 14)) && defined(__SIZEOF_INT128__)
+     unsigned __int128 p = (unsigned __int128)a * b;
+     *lo = (uint64_t)p;
+@@ -321,7 +329,7 @@ static uint64_t gs_mul_wide(uint64_t a, uint64_t b, uint64_t *lo) {
+ #include <intrin.h>
+ #define GS_ADDC_MSVC 1
+ #endif
+-static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
++static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, gs_u64 *k) {
+     c = c != 0;
+ #if defined(GS_ADDC_BUILTIN)
+     unsigned long long co;
+@@ -340,7 +348,7 @@ static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
+ #endif
+ }
+ 
+-static uint64_t gs_sub_borrow(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
++static uint64_t gs_sub_borrow(uint64_t a, uint64_t b, uint64_t c, gs_u64 *k) {
+     c = c != 0;
+ #if defined(GS_ADDC_BUILTIN)
+     unsigned long long bo;
+@@ -427,6 +435,10 @@ GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out);
+ GS_API int64_t gs_os_read_file_range(sl_u8 path, int64_t offset, int64_t max, gs_rref out);
  GS_API uint8_t gs_os_write_file(sl_u8 path, sl_u8 data);
  GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data);
 +GS_API uint8_t gs_os_format_goose(sl_u8 compiler, sl_u8 source, gs_rref formatted, gs_rref diagnostic);
@@ -891,16 +929,15 @@ index fe70785..dd7aa85 100644
  GS_API uint8_t gs_os_append_file(sl_u8 path, sl_u8 data);
  GS_API uint8_t gs_os_file_exists(sl_u8 path);
  GS_API uint8_t gs_os_remove_file(sl_u8 path);
-@@ -346,6 +358,8 @@ GS_API int64_t gs_os_time_ns(void);
- GS_API int64_t gs_os_clock_ns(void);
+@@ -450,6 +462,7 @@ GS_API int64_t gs_os_clock_ns(void);
  GS_API void gs_os_sleep_ms(int64_t ms);
  GS_API uint64_t gs_os_random_u64(void);
-+GS_API uint8_t gs_os_secure_random(sl_u8 out);
+ GS_API uint8_t gs_os_random_bytes(sl_u8 out);
 +GS_API int64_t gs_os_worker_id(void);
  /* os.trim_memory: discards unused complete pages of this thread program's
     data stacks. Defined with the region registry it walks (runtime_impl.h),
     but declared here like the other os primitives, so that no prototype is
-@@ -353,6 +367,13 @@ GS_API uint64_t gs_os_random_u64(void);
+@@ -457,6 +470,13 @@ GS_API uint8_t gs_os_random_bytes(sl_u8 out);
     cached tops first; C called from Goose must not call it. 0 means an OS
     request failed; a top outside its region panics. */
  GS_API uint8_t gs_trim_memory(void);
@@ -915,10 +952,10 @@ index fe70785..dd7aa85 100644
     writes (runtime_impl.h's gs_float_digits), into dig, which holds at least
     17. Their count, and in *point the power of ten they are a fraction of:
 diff --git a/src/runtime/runtime_impl.h b/src/runtime/runtime_impl.h
-index 88d4512..f342b40 100644
+index a09e8d6..c4962f5 100644
 --- a/src/runtime/runtime_impl.h
 +++ b/src/runtime/runtime_impl.h
-@@ -82,12 +82,12 @@ static GS_NORETURN void gs_fail(const void *msg, int64_t len, const char *file,
+@@ -87,12 +87,12 @@ static GS_NORETURN void gs_fail(const void *msg, int64_t len, const char *file,
          else fputc('\n', stderr);
          gs_end(1);
      }
@@ -935,9 +972,9 @@ index 88d4512..f342b40 100644
          gs_contain->msg = text;
          gs_contain->len = len + loc - 1;
          gs_longjmp(gs_contain->jump, 1);
-@@ -208,6 +208,9 @@ typedef struct {
-        rather than walking the whole reservation. Unused on POSIX, where
-        the kernel supplies pages on touch. */
+@@ -217,6 +217,9 @@ typedef struct {
+        be uncommitted: skipped by growth or decommitted by slice_pool's
+        trim. Unused on POSIX, where the kernel supplies pages on touch. */
      uint8_t *committed;
 +#if GS_STACK_STATS
 +    uint64_t highwater;
@@ -945,10 +982,15 @@ index 88d4512..f342b40 100644
  } gs_region;
  static GS_TLS gs_region *gs_regions;
  static GS_TLS volatile long gs_nregions;
-@@ -215,6 +218,80 @@ static GS_TLS volatile long gs_nregions;
+@@ -224,6 +227,85 @@ static GS_TLS volatile long gs_nregions;
     worked it out, so a reservation past it is a compiler bug. */
  static GS_TLS long gs_regions_cap;
  
++/* The cache-color prefix belongs to the mapping, not to any allocation. */
++static size_t gs_region_padding(long index) {
++    return (size_t)(index % (4096 / 64)) * 64;
++}
++
 +#if GS_STACK_STATS
 +/* Update the simultaneous live/peak sum by the actual allocation delta.
 +   Region high-water extents reuse the allocator's existing disjoint-range
@@ -991,7 +1033,7 @@ index 88d4512..f342b40 100644
 +        gs_memory_last_region = index;
 +    }
 +    gs_region *region = &gs_regions[index];
-+    uint64_t extent = next - (uintptr_t)region->base;
++    uint64_t extent = next - (uintptr_t)region->base - gs_region_padding(index);
 +    if (extent > region->highwater) region->highwater = extent;
 +}
 +#endif
@@ -1026,7 +1068,7 @@ index 88d4512..f342b40 100644
  /* Text without stdio, which a fault handler may not call (nor malloc):
     decimal digits, a size in the largest unit that holds it exactly, and a
     string. Each returns the end of what it wrote. */
-@@ -288,6 +365,11 @@ static void gs_regions_begin(int64_t capacity) {
+@@ -297,6 +379,11 @@ static void gs_regions_begin(int64_t capacity) {
      gs_regions = (gs_region *)calloc((size_t)(capacity > 0 ? capacity : 1), sizeof(gs_region));
      if (!gs_regions) gs_panic("out of memory allocating the data stack registry");
      gs_nregions = 0;
@@ -1038,7 +1080,7 @@ index 88d4512..f342b40 100644
  }
  
  static void gs_release_region(const gs_region *r);
-@@ -304,6 +386,9 @@ GS_API void gs_release_regions(void) {
+@@ -313,6 +400,9 @@ GS_API void gs_release_regions(void) {
      }
      free(gs_regions);
      gs_regions = NULL;
@@ -1048,7 +1090,7 @@ index 88d4512..f342b40 100644
      gs_native_stack_free();
  }
  
-@@ -658,10 +743,98 @@ GS_API uint8_t *gs_reserve_region(gs_stack *stack) {
+@@ -675,6 +765,9 @@ GS_API uint8_t *gs_reserve_region(gs_stack *stack) {
      gs_regions[i].size = usable + gs_region_gap;
      gs_regions[i].stack = stack;
      gs_regions[i].committed = p;
@@ -1056,9 +1098,18 @@ index 88d4512..f342b40 100644
 +    gs_regions[i].highwater = 0;
 +#endif
      gs_nregions = i + 1;  /* Publish only the initialized entry. */
-     return p;
- }
  
+     /* Region bases agree in their low 16 or more address bits (Windows
+@@ -684,9 +777,93 @@ GS_API uint8_t *gs_reserve_region(gs_stack *stack) {
+        though sharing a page offset alone costs nothing: bases 4 KB apart
+        run at full speed. A different 64-byte step per region within the
+        smallest page breaks the match. */
+-    long colors = 4096 / 64;
+-    size_t pad = (size_t)(i % colors) * 64;
+-    return p + pad;
++    return p + gs_region_padding(i);
++}
++
 +/* Snapshot the existing region registry, O(regions) on POSIX and
 +   O(regions + Windows virtual-memory runs), with no allocation. Windows'
 +   committed watermark is only an upper bound: slice_pool trimming can
@@ -1074,10 +1125,11 @@ index 88d4512..f342b40 100644
 +    memset(out, 0, sizeof *out);
 +    const gs_region *r = &gs_regions[index];
 +    uintptr_t base = (uintptr_t)r->base, top = (uintptr_t)r->stack->top;
-+    if (top < base || top - base > r->usable)
++    size_t padding = gs_region_padding((long)index);
++    if (top < base + padding || top - base > r->usable)
 +        gs_panic("data stack top outside its region in memory statistics");
 +    out->base = base;
-+    out->live_bytes = top - base;
++    out->live_bytes = top - base - padding;
 +    out->virtual_bytes = r->size;
 +    out->usable_bytes = r->usable;
 +#if GS_STACK_STATS
@@ -1142,12 +1194,10 @@ index 88d4512..f342b40 100644
 +    if (out->live_bytes != gs_memory_live)
 +        gs_panic("unpublished or untracked data stack tops in memory statistics");
 +#endif
-+}
-+
+ }
+ 
  /* Returns the pages [start, start + len) of one region to the OS, which
-    reads them back as zeros; start and len are page-aligned. Windows
-    decommits, and the access-fault handler commits the pages again on the
-@@ -779,7 +952,7 @@ static int64_t gs_sp_newnode(gs_sppath *p) {
+@@ -806,7 +983,7 @@ static int64_t gs_sp_newnode(gs_sppath *p) {
          GS_SPHEAD(p)->chain = GS_SPLEAF(p, i)->link;
          return i;
      }
@@ -1156,7 +1206,7 @@ index 88d4512..f342b40 100644
      return (*p->n)++;
  }
  
-@@ -919,9 +1092,9 @@ static void gs_sp_addchild(gs_sppath *p, int64_t l, int64_t k, int64_t child, in
+@@ -946,9 +1123,9 @@ static void gs_sp_addchild(gs_sppath *p, int64_t l, int64_t k, int64_t child, in
              nn = gs_sp_newnode(p);
              r = GS_SPINNER(p, nn);
              r->n = in->n - half;
@@ -1169,7 +1219,7 @@ index 88d4512..f342b40 100644
              in->n = half;
              if (k > half) {
                  o = r;
-@@ -960,8 +1133,8 @@ static void gs_sp_insert(gs_sppath *p, int64_t k, int64_t idx, int64_t cnt) {
+@@ -987,8 +1164,8 @@ static void gs_sp_insert(gs_sppath *p, int64_t k, int64_t idx, int64_t cnt) {
          nn = gs_sp_newnode(p);
          r = GS_SPLEAF(p, nn);
          r->n = lf->n - half;
@@ -1180,7 +1230,7 @@ index 88d4512..f342b40 100644
          lf->n = half;
          if (k > half) {
              o = r;
-@@ -1148,8 +1321,8 @@ static void gs_sp_near(gs_sppath *p, gs_sppath *q, int64_t idx, int64_t end, gs_
+@@ -1175,8 +1352,8 @@ static void gs_sp_near(gs_sppath *p, gs_sppath *q, int64_t idx, int64_t end, gs_
      q->n = p->n;
      q->top = p->top;
      q->h = p->h;
@@ -1191,7 +1241,7 @@ index 88d4512..f342b40 100644
      for (q->pos[l]++; l < q->h; l++) {
          q->node[l + 1] = GS_SPINNER(q, q->node[l])->child[q->pos[l]];
          q->pos[l + 1] = 0;
-@@ -1195,7 +1368,7 @@ GS_API void gs_spans_free(uint8_t *base, int64_t *n, uint8_t **top, int64_t idx,
+@@ -1222,7 +1399,7 @@ GS_API void gs_spans_free(uint8_t *base, int64_t *n, uint8_t **top, int64_t idx,
      if (*n == 0) {
          gs_sphead *hd = (gs_sphead *)base;
          *n = 1;
@@ -1200,7 +1250,7 @@ index 88d4512..f342b40 100644
          hd->chain = 0;
          hd->height = 0;
          hd->root = gs_sp_newnode(&p);
-@@ -1752,7 +1925,7 @@ static int64_t gs_fmt_float(uint8_t *dst, int neg, uint64_t frac, int bexp, int
+@@ -2080,7 +2257,7 @@ static int64_t gs_fmt_float(uint8_t *dst, int neg, uint64_t frac, int bexp, int
      int k, n, x, i;
      if (neg) *p++ = '-';
      if (!frac && !bexp) {
@@ -1209,7 +1259,7 @@ index 88d4512..f342b40 100644
          return p + 3 - (char *)dst;
      }
      n = gs_float_digits(bexp ? frac | (uint64_t)1 << (bits - 1) : frac,
-@@ -1792,10 +1965,10 @@ GS_API int64_t gs_fmt_f64(uint8_t *dst, double v) {
+@@ -2120,10 +2297,10 @@ GS_API int64_t gs_fmt_f64(uint8_t *dst, double v) {
      /* C libraries disagree here (msvcrt, which tcc uses on Windows, writes
         1.#INF and -1.#IND; others give a NaN's sign bit, which depends on
         the CPU that made it), so these are spelled by the runtime. */
@@ -1223,7 +1273,7 @@ index 88d4512..f342b40 100644
          return 4;
      }
      memcpy(&b, &v, sizeof b);
-@@ -1814,7 +1987,7 @@ GS_API int64_t gs_fmt_f32(uint8_t *dst, float v) {
+@@ -2142,7 +2319,7 @@ GS_API int64_t gs_fmt_f32(uint8_t *dst, float v) {
  }
  
  GS_API int64_t gs_fmt_bool(uint8_t *dst, int64_t v) {
@@ -1233,28 +1283,33 @@ index 88d4512..f342b40 100644
  }
  
 diff --git a/src/runtime/runtime_os.h b/src/runtime/runtime_os.h
-index 7e4740d..a07c7f7 100644
+index 415a45d..5578d15 100644
 --- a/src/runtime/runtime_os.h
 +++ b/src/runtime/runtime_os.h
-@@ -3,6 +3,17 @@
-    this follows. */
+@@ -4,7 +4,12 @@
  
  #include <time.h>
-+#ifdef __linux__
-+#include <sys/random.h>
-+#include <pthread.h>
-+#endif
+ #include <sys/stat.h>
+-#ifndef _WIN32
 +#ifdef _WIN32
 +#include <io.h>
 +#else
 +#include <spawn.h>
 +#include <sys/wait.h>
 +extern char **environ;
-+#endif
- #ifndef _WIN32
  #include <errno.h>
  #include <fcntl.h>
-@@ -14,6 +25,84 @@
+ #include <dirent.h>
+@@ -13,12 +18,91 @@
+ #include <mach-o/dyld.h>
+ #endif
+ #if defined(__linux__)
+-#include <sys/random.h>
+-#elif !defined(__APPLE__)
++#include <pthread.h>
++#endif
++#ifndef __APPLE__
+ #include <unistd.h>
  #endif
  #endif
  
@@ -1339,7 +1394,7 @@ index 7e4740d..a07c7f7 100644
  /* Paths are UTF-8 on every platform, and reach the C APIs NUL-terminated in
     a buffer of GS_OS_PATH_MAX characters. A path that would not fit, that
     holds a NUL byte (where C would end it) or, on Windows, that is not UTF-8
-@@ -102,7 +191,7 @@ static void gs_os_sync_dir(const char *path) {
+@@ -107,7 +191,7 @@ static void gs_os_sync_dir(const char *path) {
      const char *slash = strrchr(path, '/');
      size_t n = slash ? (size_t)(slash - path) : 0;
      if (slash && n == 0) n = 1;
@@ -1348,17 +1403,28 @@ index 7e4740d..a07c7f7 100644
      else dir[n++] = '.';
      dir[n] = 0;
      int fd = open(dir, O_RDONLY);
-@@ -144,10 +233,404 @@ GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out) {
-     fclose(f);
-     if (bad) {
+@@ -183,7 +267,7 @@ static int64_t gs_os_read_direct(FILE *f, int64_t max, gs_rref out) {
+             region->committed = (uint8_t *)(start + span);
+ #endif
+         size_t n = fread(out.stk->top, 1, want, f);
+-        out.stk->top += n;
++        GS_STACK_ADD(out.stk->top, n);
+         out.hdr->len += (int64_t)n;
+         got += (int64_t)n;
+         if (n < want) break;
+@@ -217,7 +301,7 @@ static int64_t gs_os_read_stream(FILE *f, int64_t offset, int64_t max, gs_rref o
+     }
+     if (ferror(f)) {
          out.hdr->len = len;
 -        out.stk->top = top;
 +        GS_STACK_SET(out.stk->top, top);
-+        return 0;
-+    }
-+    return 1;
-+}
-+
+         return -1;
+     }
+     return got;
+@@ -247,6 +331,382 @@ GS_API int64_t gs_os_read_file_range(sl_u8 path, int64_t offset, int64_t max, gs
+     return got;
+ }
+ 
 +#ifndef _WIN32
 +/* Shared spawn plumbing: streams are anonymous seekable files, not pipes.
 +   The return value reports OS operations; status preserves the child's exit. */
@@ -1447,20 +1513,7 @@ index 7e4740d..a07c7f7 100644
 +#endif
 +}
 +static int gs_os_formatter_read(FILE *stream, gs_rref destination) {
-+    if (fseek(stream, 0, SEEK_SET) != 0) return 0;
-+    int64_t length = destination.hdr->len;
-+    uint8_t *top = destination.stk->top;
-+    uint8_t bytes[65536];
-+    for (;;) {
-+        size_t n = fread(bytes, 1, sizeof bytes, stream);
-+        if (n) gs_bld_append(destination, bytes, (int64_t)n);
-+        if (n < sizeof bytes) {
-+            if (!ferror(stream)) return 1;
-+            destination.hdr->len = length;
-+            GS_STACK_SET(destination.stk->top, top);
-+            return 0;
-+        }
-+    }
++    return fseek(stream, 0, SEEK_SET) == 0 && gs_os_read_stream(stream, 0, INT64_MAX, destination) >= 0;
 +}
 +/* Native validation is Linux-only; source identity and JSON interpretation
 +   remain Goose code. Never mistake a filename prefix for deletion authority. */
@@ -1551,14 +1604,9 @@ index 7e4740d..a07c7f7 100644
 +    int error = owner->parent < 0 ? errno : 0, created = 0;
 +    while (!error && !created) {
 +        uint8_t random[GS_VALIDATION_NONCE_BYTES];
-+        size_t received = 0;
-+        while (received < sizeof random) {
-+            ssize_t n = getrandom(random + received, sizeof random - received, 0);
-+            if (n < 0 && errno == EINTR) continue;
-+            if (n <= 0) { error = n < 0 ? errno : EIO; break; }
-+            received += (size_t)n;
-+        }
-+        if (error) break;
++        sl_u8 nonce = {random, sizeof random};
++        errno = 0;
++        if (!gs_os_random_bytes(nonce)) { error = errno ? errno : EIO; break; }
 +        static const char hex[] = "0123456789abcdef";
 +        strcpy(owner->name, GS_VALIDATION_PREFIX);
 +        for (size_t i = 0; i < sizeof random; i++) {
@@ -1586,8 +1634,8 @@ index 7e4740d..a07c7f7 100644
 +        if (owner->parent >= 0 && close(owner->parent) < 0)
 +            gs_os_validation_error(diagnostic, "closing validation parent", errno);
 +        free(owner);
-         return 0;
-     }
++        return 0;
++    }
 +    owner->device = st.st_dev; owner->inode = st.st_ino;
 +    snprintf(owner->path, sizeof owner->path, "%s%s%s", absolute,
 +             length == 1 && absolute[0] == '/' ? "" : "/", owner->name);
@@ -1596,7 +1644,7 @@ index 7e4740d..a07c7f7 100644
 +    owner->next = gs_os_validation_owners; gs_os_validation_owners = owner;
 +    gs_bld_append(directory, owner->path, (int64_t)strlen(owner->path));
 +    pthread_mutex_unlock(&gs_os_validation_mutex);
-     return 1;
++    return 1;
 +#else
 +    (void)parent; (void)directory;
 +    return gs_os_validation_error(diagnostic, "native validation staging is supported only on Linux", 0);
@@ -1751,10 +1799,12 @@ index 7e4740d..a07c7f7 100644
 +        gs_bld_append(diagnostic, message, (int64_t)strlen(message));
 +    }
 +    return ok ? 1 : 0;
- }
- 
++}
++
  /* write_file and append_file. */
-@@ -211,7 +694,7 @@ GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data) {
+ static uint8_t gs_os_put_file(sl_u8 path, sl_u8 data, int append) {
+     gs_os_char p[GS_OS_PATH_MAX];
+@@ -308,7 +768,7 @@ GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data) {
      for (int tries = 0; tries < 8; tries++) {
          uint64_t tag = gs_os_random_u64();
          int k = n;
@@ -1763,7 +1813,7 @@ index 7e4740d..a07c7f7 100644
          t[k++] = '.';
          for (int s = 60; s >= 0; s -= 4) t[k++] = "0123456789abcdef"[(tag >> s) & 15];
          t[k++] = '.';
-@@ -314,7 +797,7 @@ static int gs_os_names_add(gs_os_names *ns, const char *name, size_t n) {
+@@ -411,7 +871,7 @@ static int gs_os_names_add(gs_os_names *ns, const char *name, size_t n) {
          ns->text = text;
          ns->cap = cap;
      }
@@ -1772,7 +1822,16 @@ index 7e4740d..a07c7f7 100644
      ns->text[ns->len + n] = 0;
      ns->len += n + 1;
      ns->count++;
-@@ -495,7 +978,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
+@@ -535,7 +995,7 @@ GS_API uint8_t gs_os_read_line(gs_rref out) {
+     gs_os_unlock_stdin();
+     if (c == '\n' && out.hdr->len > start && out.hdr->base[out.hdr->len - 1] == '\r') {
+         out.hdr->len--;
+-        out.stk->top--;
++        GS_STACK_SET(out.stk->top, out.stk->top - 1);
+     }
+     return 1;
+ }
+@@ -592,7 +1052,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
          if (!resolved) return 0;
          n = strlen(resolved);
          if (n >= (size_t)GS_OS_PATH_MAX) { free(resolved); return 0; }
@@ -1781,7 +1840,7 @@ index 7e4740d..a07c7f7 100644
          free(resolved);
      #elif defined(__linux__)
          ssize_t count = readlink("/proc/self/exe", path, (size_t)GS_OS_PATH_MAX);
-@@ -512,7 +995,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
+@@ -609,7 +1069,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
          if (n >= suffixlen && !memcmp(path + n - suffixlen, suffix, suffixlen)) {
              n -= sizeof "MacOS/" - 1;
              if (n + sizeof "Resources/" - 1 >= (size_t)GS_OS_PATH_MAX) return 0;
@@ -1790,7 +1849,7 @@ index 7e4740d..a07c7f7 100644
              n += sizeof "Resources/" - 1;
          }
      #endif
-@@ -547,7 +1030,7 @@ GS_API int64_t gs_f64_digits(double x, sl_u8 dig, int64_t *point) {
+@@ -644,7 +1104,7 @@ GS_API int64_t gs_f64_digits(double x, sl_u8 dig, int64_t *point) {
      n = gs_float_digits(bexp ? frac | (uint64_t)1 << 52 : frac, (bexp ? bexp - 1 : 0) - 1074,
                          53, -1074, buf, &k);
      if (n > dig.len) n = (int)dig.len;
@@ -1799,7 +1858,7 @@ index 7e4740d..a07c7f7 100644
      *point = k;
      return n;
  }
-@@ -597,7 +1080,7 @@ static int gs_dl_spelling(const gs_dllib *lib, char *buf) {
+@@ -694,7 +1154,7 @@ static int gs_dl_spelling(const gs_dllib *lib, char *buf) {
          if (n <= 0) return 0;
          root[n] = 0;
  #else
@@ -1808,41 +1867,17 @@ index 7e4740d..a07c7f7 100644
  #endif
      }
      int n = snprintf(buf, GS_OS_PATH_MAX, "%s%.*s%s%s%s", root, (int)dir, s, bare ? prefix : "",
-@@ -758,6 +1241,33 @@ GS_API void gs_os_sleep_ms(int64_t ms) {
- #endif
+@@ -964,6 +1424,9 @@ GS_API uint8_t gs_os_random_bytes(sl_u8 out) {
+     return (uint8_t)gs_os_entropy(out.data, (size_t)out.len);
  }
  
 +/* Actual execution owner, not state copied by the Goose globals image. */
 +GS_API int64_t gs_os_worker_id(void) { return gs_current_thread_id; }
 +
-+/* Explicit Linux host CSPRNG facility: getrandom blocks until initialized.
-+   Failure is reported to the caller, never replaced by time or PRNG output.
-+   Other targets can supply a host key or explicitly use bounded sorting. */
-+GS_API uint8_t gs_os_secure_random(sl_u8 out) {
-+#ifdef __linux__
-+    if (out.len < 0) return 0;
-+    int64_t done = 0;
-+    while (done < out.len) {
-+        size_t count = (uint64_t)(out.len - done) > 256 ? 256 : (size_t)(out.len - done);
-+        ssize_t n = getrandom(out.data + done, count, 0);
-+        if (n < 0 && errno == EINTR) continue;
-+        if (n <= 0) {
-+            if (out.len > 0) memset(out.data, 0, (size_t)out.len);
-+            return 0;
-+        }
-+        done += n;
-+    }
-+    return 1;
-+#else
-+    (void)out;
-+    return 0;
-+#endif
-+}
-+
- /* Entropy for seeding a PRNG (not cryptographic): /dev/urandom where there
-    is one; on Windows a splitmix64 mix of the clocks, the process id and an
-    address, which needs no library beyond the runtime's. */
-@@ -852,7 +1362,7 @@ static int64_t gs_spc_newnode(gs_spcpath *p) {
+ /* Entropy for seeding a PRNG: the OS's, as random_bytes takes it; if it
+    gives none, a splitmix64 mix of the clocks, the process id and an
+    address, which is not cryptographic. */
+@@ -1051,7 +1514,7 @@ static int64_t gs_spc_newnode(gs_spcpath *p) {
      }
      i = (*p->n)++;
      memset(GS_SPLEAF(p, i), 0, GS_SPAN_NODE);
@@ -1851,7 +1886,7 @@ index 7e4740d..a07c7f7 100644
      return i;
  }
  
-@@ -975,9 +1485,9 @@ static void gs_spc_addchild(gs_spcpath *p, int64_t l, int64_t k, int64_t child,
+@@ -1174,9 +1637,9 @@ static void gs_spc_addchild(gs_spcpath *p, int64_t l, int64_t k, int64_t child,
              if (nn == p->node[l]) gs_spc_corrupt(p);
              r = GS_SPINNER(p, nn);
              r->n = in->n - half;
@@ -1864,7 +1899,7 @@ index 7e4740d..a07c7f7 100644
              in->n = half;
              if (k > half) {
                  o = r;
-@@ -1014,8 +1524,8 @@ static void gs_spc_insert(gs_spcpath *p, int64_t k, int64_t idx, int64_t cnt) {
+@@ -1213,8 +1676,8 @@ static void gs_spc_insert(gs_spcpath *p, int64_t k, int64_t idx, int64_t cnt) {
          if (nn == p->node[p->h]) gs_spc_corrupt(p);
          r = GS_SPLEAF(p, nn);
          r->n = lf->n - half;
@@ -1875,7 +1910,7 @@ index 7e4740d..a07c7f7 100644
          lf->n = half;
          if (k > half) {
              o = r;
-@@ -1188,8 +1698,8 @@ static void gs_spc_near(gs_spcpath *p, gs_spcpath *q, int64_t idx, int64_t end,
+@@ -1387,8 +1850,8 @@ static void gs_spc_near(gs_spcpath *p, gs_spcpath *q, int64_t idx, int64_t end,
      q->top = p->top;
      q->at = p->at;
      q->h = p->h;
@@ -1886,7 +1921,7 @@ index 7e4740d..a07c7f7 100644
      for (q->pos[l]++; l < q->h; l++) {
          int64_t c = GS_SPINNER(q, q->node[l])->child[q->pos[l]];
          if (l + 1 < q->h ? GS_SPBADIN(q, c) : GS_SPBADLEAF(q, c)) gs_spc_corrupt(q);
-@@ -1232,7 +1742,7 @@ GS_API void gs_slice_pool_free(gs_rref nodes, void *tree, int64_t idx, int64_t c
+@@ -1431,7 +1894,7 @@ GS_API void gs_slice_pool_free(gs_rref nodes, void *tree, int64_t idx, int64_t c
          /* Node 0 stays zero, the chain's end. */
          memset(p.base, 0, GS_SPAN_NODE);
          *p.n = 1;
@@ -1896,7 +1931,7 @@ index 7e4740d..a07c7f7 100644
          p.hd->height = 0;
          p.hd->root = gs_spc_newnode(&p);
 diff --git a/src/runtime/runtime_threads.h b/src/runtime/runtime_threads.h
-index d6a2bce..04d496c 100644
+index e657945..a85a663 100644
 --- a/src/runtime/runtime_threads.h
 +++ b/src/runtime/runtime_threads.h
 @@ -72,6 +72,87 @@ GS_API void gs_stack_stats(int64_t stacks) {
@@ -1987,7 +2022,7 @@ index d6a2bce..04d496c 100644
  }
  
  #if GS_NEED_THREADS
-@@ -235,7 +316,7 @@ GS_API int64_t gs_thread_start(void (*run)(void (*)(uint8_t *), uint8_t *),
+@@ -245,7 +326,7 @@ GS_API int64_t gs_thread_start(void (*run)(void (*)(uint8_t *), uint8_t *),
          free(t);
          gs_panic("out of memory spawning thread");
      }
@@ -1996,7 +2031,7 @@ index d6a2bce..04d496c 100644
      gs_mutex_lock(&gs_threads_mutex);
      if (gs_numthreads == INT64_MAX) gs_panic("thread id space exhausted");
      int64_t id = gs_numthreads++;
-@@ -378,7 +459,7 @@ GS_API uint8_t gs_qput(gs_queue *q, const void *data, int64_t size) {
+@@ -392,7 +473,7 @@ GS_API uint8_t gs_qput(gs_queue *q, const void *data, int64_t size) {
      if (!n) gs_panic("out of memory in qput");
      n->next = NULL;
      n->size = size;
@@ -2006,7 +2041,7 @@ index d6a2bce..04d496c 100644
      if (s->count >= s->limit) {
          gs_mutex_unlock(&s->mutex);
 diff --git a/src/runtime_inline.h b/src/runtime_inline.h
-index 5e4f8a0..bd0c3d2 100644
+index af79a4b..7c33fd4 100644
 --- a/src/runtime_inline.h
 +++ b/src/runtime_inline.h
 @@ -153,7 +153,7 @@ R"GSRT(/* Configuration; all overridable from the compile command line. */
@@ -2018,7 +2053,7 @@ index 5e4f8a0..bd0c3d2 100644
  #endif
  /* §10.4 caps a stack reservation at 2^48 bytes, which is what lets the
     compiler treat every size, count and index as fitting in 48 bits: the
-@@ -435,11 +435,22 @@ R"GSRT(/* The generated code's memcpy and memset of zeros. Most move or clear th
+@@ -454,11 +454,22 @@ R"GSRT(/* The generated code's memcpy and memset of zeros. Most move or clear th
     macros compile to the stores alone or to the library call alone; the
     stores name d and s several times, which the compiler's operands allow
     (addresses of locals, fields, elements and data-stack tops). */
@@ -2042,7 +2077,7 @@ index 5e4f8a0..bd0c3d2 100644
      (GS_KSZ(n, 8, 8) ? (void)GS_CP(uint64_t, d, s, 0) \
       : GS_KSZ(n, 4, 4) ? (void)GS_CP(uint32_t, d, s, 0) \
       : GS_KSZ(n, 1, 1) ? (void)GS_CP(uint8_t, d, s, 0) \
-@@ -462,9 +473,16 @@ R"GSRT(/* The generated code's memcpy and memset of zeros. Most move or clear th
+@@ -481,9 +492,16 @@ R"GSRT(/* The generated code's memcpy and memset of zeros. Most move or clear th
                                    GS_AT(uint64_t, d, (n) - 16) = 0, GS_AT(uint64_t, d, (n) - 8) = 0) \
       : (void)memset((d), 0, (n)))
  #else
@@ -2060,7 +2095,7 @@ index 5e4f8a0..bd0c3d2 100644
  
  )GSRT"
  R"GSRT(/* Unaligned loads of 4 and 8 bytes. */
-@@ -493,6 +511,10 @@ R"GSRT(/* memcpy, memmove and memcmp for a slice's elements. An empty slice's da
+@@ -512,6 +530,10 @@ R"GSRT(/* memcpy, memmove and memcmp for a slice's elements. An empty slice's da
     on the length; as the C library's memcpy, it takes runs that do not
     overlap. */
  static void gs_memcpy(void *dst, const void *src, size_t n) {
@@ -2071,7 +2106,7 @@ index 5e4f8a0..bd0c3d2 100644
      uint8_t *d = (uint8_t *)dst;
      const uint8_t *s = (const uint8_t *)src;
      if (n <= 16) {
-@@ -518,10 +540,14 @@ static void gs_memcpy(void *dst, const void *src, size_t n) {
+@@ -537,10 +559,14 @@ static void gs_memcpy(void *dst, const void *src, size_t n) {
          return;
      }
      memcpy(dst, src, n);
@@ -2086,7 +2121,7 @@ index 5e4f8a0..bd0c3d2 100644
      if (n) memmove(dst, src, n);
  }
  
-@@ -990,6 +1016,70 @@ R"GSRT(typedef struct {
+@@ -1009,6 +1035,70 @@ R"GSRT(typedef struct {
      uint8_t *top;
  } gs_stack;
  
@@ -2157,7 +2192,7 @@ index 5e4f8a0..bd0c3d2 100644
  )GSRT"
  R"GSRT(/* The program defines what goose.h gives C compiled on its own (gs_stack
     here, gs_rhdr, gs_rref and gs_bld_append after the generated types), so
-@@ -1149,11 +1239,10 @@ static void gs_rt_stats(void) {
+@@ -1235,11 +1325,10 @@ static void gs_rt_stats(void) {
  
  )GSRT"
  R"GSRT(#if GS_NEED_THREADS
@@ -2171,7 +2206,7 @@ index 5e4f8a0..bd0c3d2 100644
  }
  
  )GSRT"
-@@ -1456,12 +1545,12 @@ static GS_NORETURN void gs_fail(const void *msg, int64_t len, const char *file,
+@@ -1546,12 +1635,12 @@ static GS_NORETURN void gs_fail(const void *msg, int64_t len, const char *file,
          else fputc('\n', stderr);
          gs_end(1);
      }
@@ -2188,9 +2223,9 @@ index 5e4f8a0..bd0c3d2 100644
          gs_contain->msg = text;
          gs_contain->len = len + loc - 1;
          gs_longjmp(gs_contain->jump, 1);
-@@ -1599,6 +1688,9 @@ typedef struct {
-        rather than walking the whole reservation. Unused on POSIX, where
-        the kernel supplies pages on touch. */
+@@ -1693,6 +1782,9 @@ typedef struct {
+        be uncommitted: skipped by growth or decommitted by slice_pool's
+        trim. Unused on POSIX, where the kernel supplies pages on touch. */
      uint8_t *committed;
 +#if GS_STACK_STATS
 +    uint64_t highwater;
@@ -2198,10 +2233,16 @@ index 5e4f8a0..bd0c3d2 100644
  } gs_region;
  static GS_TLS gs_region *gs_regions;
  static GS_TLS volatile long gs_nregions;
-@@ -1606,6 +1698,86 @@ static GS_TLS volatile long gs_nregions;
+@@ -1700,6 +1792,92 @@ static GS_TLS volatile long gs_nregions;
     worked it out, so a reservation past it is a compiler bug. */
  static GS_TLS long gs_regions_cap;
  
++)GSRT"
++R"GSRT(/* The cache-color prefix belongs to the mapping, not to any allocation. */
++static size_t gs_region_padding(long index) {
++    return (size_t)(index % (4096 / 64)) * 64;
++}
++
 +)GSRT"
 +R"GSRT(#if GS_STACK_STATS
 +/* Update the simultaneous live/peak sum by the actual allocation delta.
@@ -2247,7 +2288,7 @@ index 5e4f8a0..bd0c3d2 100644
 +        gs_memory_last_region = index;
 +    }
 +    gs_region *region = &gs_regions[index];
-+    uint64_t extent = next - (uintptr_t)region->base;
++    uint64_t extent = next - (uintptr_t)region->base - gs_region_padding(index);
 +    if (extent > region->highwater) region->highwater = extent;
 +}
 +#endif
@@ -2285,7 +2326,7 @@ index 5e4f8a0..bd0c3d2 100644
  )GSRT"
  R"GSRT(/* Text without stdio, which a fault handler may not call (nor malloc):
     decimal digits, a size in the largest unit that holds it exactly, and a
-@@ -1683,6 +1855,11 @@ static void gs_regions_begin(int64_t capacity) {
+@@ -1777,6 +1955,11 @@ static void gs_regions_begin(int64_t capacity) {
      gs_regions = (gs_region *)calloc((size_t)(capacity > 0 ? capacity : 1), sizeof(gs_region));
      if (!gs_regions) gs_panic("out of memory allocating the data stack registry");
      gs_nregions = 0;
@@ -2297,7 +2338,7 @@ index 5e4f8a0..bd0c3d2 100644
  }
  
  )GSRT"
-@@ -1701,6 +1878,9 @@ GS_API void gs_release_regions(void) {
+@@ -1795,6 +1978,9 @@ GS_API void gs_release_regions(void) {
      }
      free(gs_regions);
      gs_regions = NULL;
@@ -2307,7 +2348,7 @@ index 5e4f8a0..bd0c3d2 100644
      gs_native_stack_free();
  }
  
-@@ -2086,10 +2266,100 @@ GS_API uint8_t *gs_reserve_region(gs_stack *stack) {
+@@ -2188,6 +2374,9 @@ GS_API uint8_t *gs_reserve_region(gs_stack *stack) {
      gs_regions[i].size = usable + gs_region_gap;
      gs_regions[i].stack = stack;
      gs_regions[i].committed = p;
@@ -2315,9 +2356,18 @@ index 5e4f8a0..bd0c3d2 100644
 +    gs_regions[i].highwater = 0;
 +#endif
      gs_nregions = i + 1;  /* Publish only the initialized entry. */
-     return p;
- }
  
+ )GSRT"
+@@ -2198,9 +2387,95 @@ R"GSRT(    /* Region bases agree in their low 16 or more address bits (Windows
+        though sharing a page offset alone costs nothing: bases 4 KB apart
+        run at full speed. A different 64-byte step per region within the
+        smallest page breaks the match. */
+-    long colors = 4096 / 64;
+-    size_t pad = (size_t)(i % colors) * 64;
+-    return p + pad;
++    return p + gs_region_padding(i);
++}
++
 +)GSRT"
 +R"GSRT(/* Snapshot the existing region registry, O(regions) on POSIX and
 +   O(regions + Windows virtual-memory runs), with no allocation. Windows'
@@ -2334,10 +2384,11 @@ index 5e4f8a0..bd0c3d2 100644
 +    memset(out, 0, sizeof *out);
 +    const gs_region *r = &gs_regions[index];
 +    uintptr_t base = (uintptr_t)r->base, top = (uintptr_t)r->stack->top;
-+    if (top < base || top - base > r->usable)
++    size_t padding = gs_region_padding((long)index);
++    if (top < base + padding || top - base > r->usable)
 +        gs_panic("data stack top outside its region in memory statistics");
 +    out->base = base;
-+    out->live_bytes = top - base;
++    out->live_bytes = top - base - padding;
 +    out->virtual_bytes = r->size;
 +    out->usable_bytes = r->usable;
 +#if GS_STACK_STATS
@@ -2403,12 +2454,10 @@ index 5e4f8a0..bd0c3d2 100644
 +    if (out->live_bytes != gs_memory_live)
 +        gs_panic("unpublished or untracked data stack tops in memory statistics");
 +#endif
-+}
-+
+ }
+ 
  )GSRT"
- R"GSRT(/* Returns the pages [start, start + len) of one region to the OS, which
-    reads them back as zeros; start and len are page-aligned. Windows
-@@ -2217,7 +2487,7 @@ R"GSRT(static int64_t gs_sp_newnode(gs_sppath *p) {
+@@ -2330,7 +2605,7 @@ R"GSRT(static int64_t gs_sp_newnode(gs_sppath *p) {
          GS_SPHEAD(p)->chain = GS_SPLEAF(p, i)->link;
          return i;
      }
@@ -2417,7 +2466,7 @@ index 5e4f8a0..bd0c3d2 100644
      return (*p->n)++;
  }
  
-@@ -2369,9 +2639,9 @@ static void gs_sp_addchild(gs_sppath *p, int64_t l, int64_t k, int64_t child, in
+@@ -2482,9 +2757,9 @@ static void gs_sp_addchild(gs_sppath *p, int64_t l, int64_t k, int64_t child, in
              nn = gs_sp_newnode(p);
              r = GS_SPINNER(p, nn);
              r->n = in->n - half;
@@ -2430,7 +2479,7 @@ index 5e4f8a0..bd0c3d2 100644
              in->n = half;
              if (k > half) {
                  o = r;
-@@ -2411,8 +2681,8 @@ static void gs_sp_insert(gs_sppath *p, int64_t k, int64_t idx, int64_t cnt) {
+@@ -2524,8 +2799,8 @@ static void gs_sp_insert(gs_sppath *p, int64_t k, int64_t idx, int64_t cnt) {
          nn = gs_sp_newnode(p);
          r = GS_SPLEAF(p, nn);
          r->n = lf->n - half;
@@ -2441,7 +2490,7 @@ index 5e4f8a0..bd0c3d2 100644
          lf->n = half;
          if (k > half) {
              o = r;
-@@ -2604,8 +2874,8 @@ R"GSRT(static void gs_sp_near(gs_sppath *p, gs_sppath *q, int64_t idx, int64_t e
+@@ -2717,8 +2992,8 @@ R"GSRT(static void gs_sp_near(gs_sppath *p, gs_sppath *q, int64_t idx, int64_t e
      q->n = p->n;
      q->top = p->top;
      q->h = p->h;
@@ -2452,7 +2501,7 @@ index 5e4f8a0..bd0c3d2 100644
      for (q->pos[l]++; l < q->h; l++) {
          q->node[l + 1] = GS_SPINNER(q, q->node[l])->child[q->pos[l]];
          q->pos[l + 1] = 0;
-@@ -2653,7 +2923,7 @@ GS_API void gs_spans_free(uint8_t *base, int64_t *n, uint8_t **top, int64_t idx,
+@@ -2766,7 +3041,7 @@ GS_API void gs_spans_free(uint8_t *base, int64_t *n, uint8_t **top, int64_t idx,
      if (*n == 0) {
          gs_sphead *hd = (gs_sphead *)base;
          *n = 1;
@@ -2461,7 +2510,7 @@ index 5e4f8a0..bd0c3d2 100644
          hd->chain = 0;
          hd->height = 0;
          hd->root = gs_sp_newnode(&p);
-@@ -3255,7 +3525,7 @@ static int64_t gs_fmt_float(uint8_t *dst, int neg, uint64_t frac, int bexp, int
+@@ -3697,7 +3972,7 @@ static int64_t gs_fmt_float(uint8_t *dst, int neg, uint64_t frac, int bexp, int
      int k, n, x, i;
      if (neg) *p++ = '-';
      if (!frac && !bexp) {
@@ -2470,7 +2519,7 @@ index 5e4f8a0..bd0c3d2 100644
          return p + 3 - (char *)dst;
      }
      n = gs_float_digits(bexp ? frac | (uint64_t)1 << (bits - 1) : frac,
-@@ -3296,10 +3566,10 @@ R"GSRT(GS_API int64_t gs_fmt_f64(uint8_t *dst, double v) {
+@@ -3738,10 +4013,10 @@ R"GSRT(GS_API int64_t gs_fmt_f64(uint8_t *dst, double v) {
      /* C libraries disagree here (msvcrt, which tcc uses on Windows, writes
         1.#INF and -1.#IND; others give a NaN's sign bit, which depends on
         the CPU that made it), so these are spelled by the runtime. */
@@ -2484,7 +2533,7 @@ index 5e4f8a0..bd0c3d2 100644
          return 4;
      }
      memcpy(&b, &v, sizeof b);
-@@ -3320,7 +3590,7 @@ GS_API int64_t gs_fmt_f32(uint8_t *dst, float v) {
+@@ -3762,7 +4037,7 @@ GS_API int64_t gs_fmt_f32(uint8_t *dst, float v) {
  
  )GSRT"
  R"GSRT(GS_API int64_t gs_fmt_bool(uint8_t *dst, int64_t v) {
@@ -2493,7 +2542,7 @@ index 5e4f8a0..bd0c3d2 100644
      return v ? 4 : 5;
  }
  
-@@ -3427,6 +3697,87 @@ R"GSRT(GS_API void gs_stack_stats(int64_t stacks) {
+@@ -3869,6 +4144,87 @@ R"GSRT(GS_API void gs_stack_stats(int64_t stacks) {
              who, (long long)stacks, gs_nregions, reserve, budget,
              (unsigned long long)(per ? gs_stack_budget / per : 0), (long long)gs_mainregions,
              cap);
@@ -2581,7 +2630,7 @@ index 5e4f8a0..bd0c3d2 100644
  }
  
  )GSRT"
-@@ -3606,7 +3957,7 @@ R"GSRT(GS_API int64_t gs_thread_start(void (*run)(void (*)(uint8_t *), uint8_t *
+@@ -4059,7 +4415,7 @@ R"GSRT(GS_API int64_t gs_thread_start(void (*run)(void (*)(uint8_t *), uint8_t *
          free(t);
          gs_panic("out of memory spawning thread");
      }
@@ -2590,7 +2639,7 @@ index 5e4f8a0..bd0c3d2 100644
      gs_mutex_lock(&gs_threads_mutex);
      if (gs_numthreads == INT64_MAX) gs_panic("thread id space exhausted");
      int64_t id = gs_numthreads++;
-@@ -3757,7 +4108,7 @@ GS_API uint8_t gs_qput(gs_queue *q, const void *data, int64_t size) {
+@@ -4214,7 +4570,7 @@ GS_API uint8_t gs_qput(gs_queue *q, const void *data, int64_t size) {
      if (!n) gs_panic("out of memory in qput");
      n->next = NULL;
      n->size = size;
@@ -2599,7 +2648,7 @@ index 5e4f8a0..bd0c3d2 100644
      gs_mutex_lock(&s->mutex);
      if (s->count >= s->limit) {
          gs_mutex_unlock(&s->mutex);
-@@ -3888,11 +4239,20 @@ R"GSRT(/* Appends n bytes to the u8[>..] a builder reference points at: the
+@@ -4345,11 +4701,20 @@ R"GSRT(/* Appends n bytes to the u8[>..] a builder reference points at: the
     the header's count grows. */
  static void gs_bld_append(gs_rref b, const void *p, int64_t n) {
      if (n <= 0) return;
@@ -2622,8 +2671,35 @@ index 5e4f8a0..bd0c3d2 100644
  )GSRT"
  R"GSRT(/* ffi's cstr and bytes (stdlib/ffi.goose): the bytes at a pointer a C
     library handed back as a u64, copied into a builder, so nothing foreign
-@@ -4199,6 +4559,10 @@ static uint64_t gs_byte_swap64(uint64_t x) {
- R"GSRT(GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out);
+@@ -4614,7 +4979,7 @@ R"GSRT(/* std's mul_wide: the 128-bit product of a and b, its low half through l
+    curves 5-9% faster than with the halves apart. GCC 9 made slower code of
+    it than of the high half from gs_mul_hi and the low one from a * b, which
+    older GCCs keep. */
+-static uint64_t gs_mul_wide(uint64_t a, uint64_t b, uint64_t *lo) {
++static uint64_t gs_mul_wide(uint64_t a, uint64_t b, gs_u64 *lo) {
+ #if (defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 14)) && defined(__SIZEOF_INT128__)
+     unsigned __int128 p = (unsigned __int128)a * b;
+     *lo = (uint64_t)p;
+@@ -4653,7 +5018,7 @@ R"GSRT(/* std's add_carry and sub_borrow: a + b + c with its carry out through k
+ #include <intrin.h>
+ #define GS_ADDC_MSVC 1
+ #endif
+-static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
++static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, gs_u64 *k) {
+     c = c != 0;
+ #if defined(GS_ADDC_BUILTIN)
+     unsigned long long co;
+@@ -4673,7 +5038,7 @@ static uint64_t gs_add_carry(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
+ }
+ 
+ )GSRT"
+-R"GSRT(static uint64_t gs_sub_borrow(uint64_t a, uint64_t b, uint64_t c, uint64_t *k) {
++R"GSRT(static uint64_t gs_sub_borrow(uint64_t a, uint64_t b, uint64_t c, gs_u64 *k) {
+     c = c != 0;
+ #if defined(GS_ADDC_BUILTIN)
+     unsigned long long bo;
+@@ -4762,6 +5127,10 @@ R"GSRT(GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out);
+ GS_API int64_t gs_os_read_file_range(sl_u8 path, int64_t offset, int64_t max, gs_rref out);
  GS_API uint8_t gs_os_write_file(sl_u8 path, sl_u8 data);
  GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data);
 +GS_API uint8_t gs_os_format_goose(sl_u8 compiler, sl_u8 source, gs_rref formatted, gs_rref diagnostic);
@@ -2633,16 +2709,15 @@ index 5e4f8a0..bd0c3d2 100644
  GS_API uint8_t gs_os_append_file(sl_u8 path, sl_u8 data);
  GS_API uint8_t gs_os_file_exists(sl_u8 path);
  GS_API uint8_t gs_os_remove_file(sl_u8 path);
-@@ -4221,6 +4585,8 @@ GS_API int64_t gs_os_time_ns(void);
- GS_API int64_t gs_os_clock_ns(void);
+@@ -4785,6 +5154,7 @@ GS_API int64_t gs_os_clock_ns(void);
  GS_API void gs_os_sleep_ms(int64_t ms);
  GS_API uint64_t gs_os_random_u64(void);
-+GS_API uint8_t gs_os_secure_random(sl_u8 out);
+ GS_API uint8_t gs_os_random_bytes(sl_u8 out);
 +GS_API int64_t gs_os_worker_id(void);
  /* os.trim_memory: discards unused complete pages of this thread program's
     data stacks. Defined with the region registry it walks (runtime_impl.h),
     but declared here like the other os primitives, so that no prototype is
-@@ -4228,6 +4594,13 @@ GS_API uint64_t gs_os_random_u64(void);
+@@ -4792,6 +5162,13 @@ GS_API uint8_t gs_os_random_bytes(sl_u8 out);
     cached tops first; C called from Goose must not call it. 0 means an OS
     request failed; a top outside its region panics. */
  GS_API uint8_t gs_trim_memory(void);
@@ -2656,25 +2731,30 @@ index 5e4f8a0..bd0c3d2 100644
  /* The shortest digits of a finite double, by magnitude: the ones print
     writes (runtime_impl.h's gs_float_digits), into dig, which holds at least
     17. Their count, and in *point the power of ten they are a fraction of:
-@@ -4258,6 +4631,17 @@ R"GSRT(/* Goose runtime: the OS primitives behind stdlib/os.goose (spec §7.10),
- 
+@@ -4823,7 +5200,12 @@ R"GSRT(/* Goose runtime: the OS primitives behind stdlib/os.goose (spec §7.10),
  )GSRT"
  R"GSRT(#include <time.h>
-+#ifdef __linux__
-+#include <sys/random.h>
-+#include <pthread.h>
-+#endif
+ #include <sys/stat.h>
+-#ifndef _WIN32
 +#ifdef _WIN32
 +#include <io.h>
 +#else
 +#include <spawn.h>
 +#include <sys/wait.h>
 +extern char **environ;
-+#endif
- #ifndef _WIN32
  #include <errno.h>
  #include <fcntl.h>
-@@ -4269,6 +4653,85 @@ R"GSRT(#include <time.h>
+ #include <dirent.h>
+@@ -4832,12 +5214,92 @@ R"GSRT(#include <time.h>
+ #include <mach-o/dyld.h>
+ #endif
+ #if defined(__linux__)
+-#include <sys/random.h>
+-#elif !defined(__APPLE__)
++#include <pthread.h>
++#endif
++#ifndef __APPLE__
+ #include <unistd.h>
  #endif
  #endif
  
@@ -2760,7 +2840,7 @@ index 5e4f8a0..bd0c3d2 100644
  )GSRT"
  R"GSRT(/* Paths are UTF-8 on every platform, and reach the C APIs NUL-terminated in
     a buffer of GS_OS_PATH_MAX characters. A path that would not fit, that
-@@ -4363,7 +4826,7 @@ static void gs_os_sync_dir(const char *path) {
+@@ -4932,7 +5394,7 @@ static void gs_os_sync_dir(const char *path) {
      const char *slash = strrchr(path, '/');
      size_t n = slash ? (size_t)(slash - path) : 0;
      if (slash && n == 0) n = 1;
@@ -2769,17 +2849,28 @@ index 5e4f8a0..bd0c3d2 100644
      else dir[n++] = '.';
      dir[n] = 0;
      int fd = open(dir, O_RDONLY);
-@@ -4407,10 +4870,410 @@ GS_API uint8_t gs_os_read_file(sl_u8 path, gs_rref out) {
-     fclose(f);
-     if (bad) {
+@@ -5012,7 +5474,7 @@ static int64_t gs_os_read_direct(FILE *f, int64_t max, gs_rref out) {
+             region->committed = (uint8_t *)(start + span);
+ #endif
+         size_t n = fread(out.stk->top, 1, want, f);
+-        out.stk->top += n;
++        GS_STACK_ADD(out.stk->top, n);
+         out.hdr->len += (int64_t)n;
+         got += (int64_t)n;
+         if (n < want) break;
+@@ -5047,7 +5509,7 @@ static int64_t gs_os_read_stream(FILE *f, int64_t offset, int64_t max, gs_rref o
+     }
+     if (ferror(f)) {
          out.hdr->len = len;
 -        out.stk->top = top;
 +        GS_STACK_SET(out.stk->top, top);
-+        return 0;
-+    }
-+    return 1;
-+}
-+
+         return -1;
+     }
+     return got;
+@@ -5079,6 +5541,388 @@ R"GSRT(GS_API int64_t gs_os_read_file_range(sl_u8 path, int64_t offset, int64_t
+     return got;
+ }
+ 
 +)GSRT"
 +R"GSRT(#ifndef _WIN32
 +/* Shared spawn plumbing: streams are anonymous seekable files, not pipes.
@@ -2871,20 +2962,7 @@ index 5e4f8a0..bd0c3d2 100644
 +#endif
 +}
 +static int gs_os_formatter_read(FILE *stream, gs_rref destination) {
-+    if (fseek(stream, 0, SEEK_SET) != 0) return 0;
-+    int64_t length = destination.hdr->len;
-+    uint8_t *top = destination.stk->top;
-+    uint8_t bytes[65536];
-+    for (;;) {
-+        size_t n = fread(bytes, 1, sizeof bytes, stream);
-+        if (n) gs_bld_append(destination, bytes, (int64_t)n);
-+        if (n < sizeof bytes) {
-+            if (!ferror(stream)) return 1;
-+            destination.hdr->len = length;
-+            GS_STACK_SET(destination.stk->top, top);
-+            return 0;
-+        }
-+    }
++    return fseek(stream, 0, SEEK_SET) == 0 && gs_os_read_stream(stream, 0, INT64_MAX, destination) >= 0;
 +}
 +/* Native validation is Linux-only; source identity and JSON interpretation
 +   remain Goose code. Never mistake a filename prefix for deletion authority. */
@@ -2975,15 +3053,9 @@ index 5e4f8a0..bd0c3d2 100644
 +    int error = owner->parent < 0 ? errno : 0, created = 0;
 +    while (!error && !created) {
 +        uint8_t random[GS_VALIDATION_NONCE_BYTES];
-+        size_t received = 0;
-+        while (received < sizeof random) {
-+            ssize_t n = getrandom(random + received, sizeof random - received, 0);
-+            if (n < 0 && errno == EINTR) continue;
-+            if (n <= 0) { error = n < 0 ? errno : EIO; break; }
-+            received += (size_t)n;
-+        }
-+)GSRT"
-+R"GSRT(        if (error) break;
++        sl_u8 nonce = {random, sizeof random};
++        errno = 0;
++        if (!gs_os_random_bytes(nonce)) { error = errno ? errno : EIO; break; }
 +        static const char hex[] = "0123456789abcdef";
 +        strcpy(owner->name, GS_VALIDATION_PREFIX);
 +        for (size_t i = 0; i < sizeof random; i++) {
@@ -2996,7 +3068,8 @@ index 5e4f8a0..bd0c3d2 100644
 +    }
 +    owner->directory = -1;
 +    if (!error) {
-+        owner->directory = openat(owner->parent, owner->name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
++)GSRT"
++R"GSRT(        owner->directory = openat(owner->parent, owner->name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 +        if (owner->directory < 0) error = errno;
 +    }
 +    struct stat st;
@@ -3011,8 +3084,8 @@ index 5e4f8a0..bd0c3d2 100644
 +        if (owner->parent >= 0 && close(owner->parent) < 0)
 +            gs_os_validation_error(diagnostic, "closing validation parent", errno);
 +        free(owner);
-         return 0;
-     }
++        return 0;
++    }
 +    owner->device = st.st_dev; owner->inode = st.st_ino;
 +    snprintf(owner->path, sizeof owner->path, "%s%s%s", absolute,
 +             length == 1 && absolute[0] == '/' ? "" : "/", owner->name);
@@ -3021,7 +3094,7 @@ index 5e4f8a0..bd0c3d2 100644
 +    owner->next = gs_os_validation_owners; gs_os_validation_owners = owner;
 +    gs_bld_append(directory, owner->path, (int64_t)strlen(owner->path));
 +    pthread_mutex_unlock(&gs_os_validation_mutex);
-     return 1;
++    return 1;
 +#else
 +    (void)parent; (void)directory;
 +    return gs_os_validation_error(diagnostic, "native validation staging is supported only on Linux", 0);
@@ -3130,8 +3203,7 @@ index 5e4f8a0..bd0c3d2 100644
 +    if (!error && (!S_ISDIR(st.st_mode) || !gs_os_validation_same(&st, owner->device, owner->inode))) error = ESTALE;
 +    if (!error) error = gs_os_validation_unlink_alias(owner);
 +    if (!error) error = gs_os_validation_empty(owner->directory);
-+)GSRT"
-+R"GSRT(    if (!error && fstatat(owner->parent, owner->name, &st, AT_SYMLINK_NOFOLLOW) < 0) error = errno;
++    if (!error && fstatat(owner->parent, owner->name, &st, AT_SYMLINK_NOFOLLOW) < 0) error = errno;
 +    if (!error && !gs_os_validation_same(&st, owner->device, owner->inode)) error = ESTALE;
 +    if (!error && unlinkat(owner->parent, owner->name, AT_REMOVEDIR) < 0) error = errno;
 +    if (!error) {
@@ -3141,7 +3213,8 @@ index 5e4f8a0..bd0c3d2 100644
 +        free(owner);
 +    }
 +    pthread_mutex_unlock(&gs_os_validation_mutex);
-+    return error ? gs_os_validation_error(diagnostic, "removing validation stage", error) : 1;
++)GSRT"
++R"GSRT(    return error ? gs_os_validation_error(diagnostic, "removing validation stage", error) : 1;
 +#else
 +    (void)directory;
 +    return gs_os_validation_error(diagnostic, "native validation cleanup is supported only on Linux", 0);
@@ -3178,10 +3251,12 @@ index 5e4f8a0..bd0c3d2 100644
 +        gs_bld_append(diagnostic, message, (int64_t)strlen(message));
 +    }
 +    return ok ? 1 : 0;
- }
- 
++}
++
  )GSRT"
-@@ -4481,7 +5344,7 @@ GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data) {
+ R"GSRT(/* write_file and append_file. */
+ static uint8_t gs_os_put_file(sl_u8 path, sl_u8 data, int append) {
+@@ -5147,7 +5991,7 @@ GS_API uint8_t gs_os_write_file_atomic(sl_u8 path, sl_u8 data) {
      for (int tries = 0; tries < 8; tries++) {
          uint64_t tag = gs_os_random_u64();
          int k = n;
@@ -3190,7 +3265,7 @@ index 5e4f8a0..bd0c3d2 100644
          t[k++] = '.';
          for (int s = 60; s >= 0; s -= 4) t[k++] = "0123456789abcdef"[(tag >> s) & 15];
          t[k++] = '.';
-@@ -4589,7 +5452,7 @@ static int gs_os_names_add(gs_os_names *ns, const char *name, size_t n) {
+@@ -5255,7 +6099,7 @@ static int gs_os_names_add(gs_os_names *ns, const char *name, size_t n) {
          ns->text = text;
          ns->cap = cap;
      }
@@ -3199,7 +3274,16 @@ index 5e4f8a0..bd0c3d2 100644
      ns->text[ns->len + n] = 0;
      ns->len += n + 1;
      ns->count++;
-@@ -4782,7 +5645,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
+@@ -5387,7 +6231,7 @@ GS_API uint8_t gs_os_read_line(gs_rref out) {
+     gs_os_unlock_stdin();
+     if (c == '\n' && out.hdr->len > start && out.hdr->base[out.hdr->len - 1] == '\r') {
+         out.hdr->len--;
+-        out.stk->top--;
++        GS_STACK_SET(out.stk->top, out.stk->top - 1);
+     }
+     return 1;
+ }
+@@ -5448,7 +6292,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
          if (!resolved) return 0;
          n = strlen(resolved);
          if (n >= (size_t)GS_OS_PATH_MAX) { free(resolved); return 0; }
@@ -3208,7 +3292,7 @@ index 5e4f8a0..bd0c3d2 100644
          free(resolved);
      #elif defined(__linux__)
          ssize_t count = readlink("/proc/self/exe", path, (size_t)GS_OS_PATH_MAX);
-@@ -4799,7 +5662,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
+@@ -5465,7 +6309,7 @@ static int gs_os_resource_native(gs_os_char *buf) {
          if (n >= suffixlen && !memcmp(path + n - suffixlen, suffix, suffixlen)) {
              n -= sizeof "MacOS/" - 1;
              if (n + sizeof "Resources/" - 1 >= (size_t)GS_OS_PATH_MAX) return 0;
@@ -3217,7 +3301,7 @@ index 5e4f8a0..bd0c3d2 100644
              n += sizeof "Resources/" - 1;
          }
      #endif
-@@ -4836,7 +5699,7 @@ GS_API int64_t gs_f64_digits(double x, sl_u8 dig, int64_t *point) {
+@@ -5502,7 +6346,7 @@ GS_API int64_t gs_f64_digits(double x, sl_u8 dig, int64_t *point) {
      n = gs_float_digits(bexp ? frac | (uint64_t)1 << 52 : frac, (bexp ? bexp - 1 : 0) - 1074,
                          53, -1074, buf, &k);
      if (n > dig.len) n = (int)dig.len;
@@ -3226,7 +3310,7 @@ index 5e4f8a0..bd0c3d2 100644
      *point = k;
      return n;
  }
-@@ -4888,7 +5751,7 @@ static int gs_dl_spelling(const gs_dllib *lib, char *buf) {
+@@ -5554,7 +6398,7 @@ static int gs_dl_spelling(const gs_dllib *lib, char *buf) {
          if (n <= 0) return 0;
          root[n] = 0;
  #else
@@ -3235,43 +3319,18 @@ index 5e4f8a0..bd0c3d2 100644
  #endif
      }
      int n = snprintf(buf, GS_OS_PATH_MAX, "%s%.*s%s%s%s", root, (int)dir, s, bare ? prefix : "",
-@@ -5055,6 +5918,35 @@ R"GSRT(GS_API void gs_os_sleep_ms(int64_t ms) {
- #endif
+@@ -5834,6 +6678,10 @@ R"GSRT(GS_API uint8_t gs_os_random_bytes(sl_u8 out) {
+     return (uint8_t)gs_os_entropy(out.data, (size_t)out.len);
  }
  
 +)GSRT"
 +R"GSRT(/* Actual execution owner, not state copied by the Goose globals image. */
 +GS_API int64_t gs_os_worker_id(void) { return gs_current_thread_id; }
 +
-+)GSRT"
-+R"GSRT(/* Explicit Linux host CSPRNG facility: getrandom blocks until initialized.
-+   Failure is reported to the caller, never replaced by time or PRNG output.
-+   Other targets can supply a host key or explicitly use bounded sorting. */
-+GS_API uint8_t gs_os_secure_random(sl_u8 out) {
-+#ifdef __linux__
-+    if (out.len < 0) return 0;
-+    int64_t done = 0;
-+    while (done < out.len) {
-+        size_t count = (uint64_t)(out.len - done) > 256 ? 256 : (size_t)(out.len - done);
-+        ssize_t n = getrandom(out.data + done, count, 0);
-+        if (n < 0 && errno == EINTR) continue;
-+        if (n <= 0) {
-+            if (out.len > 0) memset(out.data, 0, (size_t)out.len);
-+            return 0;
-+        }
-+        done += n;
-+    }
-+    return 1;
-+#else
-+    (void)out;
-+    return 0;
-+#endif
-+}
-+
  )GSRT"
- R"GSRT(/* Entropy for seeding a PRNG (not cryptographic): /dev/urandom where there
-    is one; on Windows a splitmix64 mix of the clocks, the process id and an
-@@ -5158,7 +6050,7 @@ R"GSRT(static int64_t gs_spc_newnode(gs_spcpath *p) {
+ R"GSRT(/* Entropy for seeding a PRNG: the OS's, as random_bytes takes it; if it
+    gives none, a splitmix64 mix of the clocks, the process id and an
+@@ -5930,7 +6778,7 @@ R"GSRT(static int64_t gs_spc_newnode(gs_spcpath *p) {
      }
      i = (*p->n)++;
      memset(GS_SPLEAF(p, i), 0, GS_SPAN_NODE);
@@ -3280,7 +3339,7 @@ index 5e4f8a0..bd0c3d2 100644
      return i;
  }
  
-@@ -5292,9 +6184,9 @@ R"GSRT(static void gs_spc_addchild(gs_spcpath *p, int64_t l, int64_t k, int64_t
+@@ -6064,9 +6912,9 @@ R"GSRT(static void gs_spc_addchild(gs_spcpath *p, int64_t l, int64_t k, int64_t
              if (nn == p->node[l]) gs_spc_corrupt(p);
              r = GS_SPINNER(p, nn);
              r->n = in->n - half;
@@ -3293,7 +3352,7 @@ index 5e4f8a0..bd0c3d2 100644
              in->n = half;
              if (k > half) {
                  o = r;
-@@ -5332,8 +6224,8 @@ R"GSRT(static void gs_spc_insert(gs_spcpath *p, int64_t k, int64_t idx, int64_t
+@@ -6104,8 +6952,8 @@ R"GSRT(static void gs_spc_insert(gs_spcpath *p, int64_t k, int64_t idx, int64_t
          if (nn == p->node[p->h]) gs_spc_corrupt(p);
          r = GS_SPLEAF(p, nn);
          r->n = lf->n - half;
@@ -3304,7 +3363,7 @@ index 5e4f8a0..bd0c3d2 100644
          lf->n = half;
          if (k > half) {
              o = r;
-@@ -5511,8 +6403,8 @@ R"GSRT(static void gs_spc_near(gs_spcpath *p, gs_spcpath *q, int64_t idx, int64_
+@@ -6283,8 +7131,8 @@ R"GSRT(static void gs_spc_near(gs_spcpath *p, gs_spcpath *q, int64_t idx, int64_
      q->top = p->top;
      q->at = p->at;
      q->h = p->h;
@@ -3315,7 +3374,7 @@ index 5e4f8a0..bd0c3d2 100644
      for (q->pos[l]++; l < q->h; l++) {
          int64_t c = GS_SPINNER(q, q->node[l])->child[q->pos[l]];
          if (l + 1 < q->h ? GS_SPBADIN(q, c) : GS_SPBADLEAF(q, c)) gs_spc_corrupt(q);
-@@ -5557,7 +6449,7 @@ R"GSRT(GS_API void gs_slice_pool_free(gs_rref nodes, void *tree, int64_t idx, in
+@@ -6329,7 +7177,7 @@ R"GSRT(GS_API void gs_slice_pool_free(gs_rref nodes, void *tree, int64_t idx, in
          /* Node 0 stays zero, the chain's end. */
          memset(p.base, 0, GS_SPAN_NODE);
          *p.n = 1;
@@ -3324,7 +3383,7 @@ index 5e4f8a0..bd0c3d2 100644
          p.hd->chain = 0;
          p.hd->height = 0;
          p.hd->root = gs_spc_newnode(&p);
-@@ -5676,6 +6568,34 @@ R"GSRT(typedef struct {
+@@ -6448,6 +7296,34 @@ R"GSRT(typedef struct {
      uint8_t *top;
  } gs_stack;
  
@@ -3359,7 +3418,7 @@ index 5e4f8a0..bd0c3d2 100644
  )GSRT"
  R"GSRT(#pragma pack(push, 1)
  typedef struct { uint8_t *base; int64_t len; } gs_rhdr;
-@@ -5688,11 +6608,18 @@ R"GSRT(/* Appends n bytes to the u8[>..] a builder reference points at: the
+@@ -6460,11 +7336,18 @@ R"GSRT(/* Appends n bytes to the u8[>..] a builder reference points at: the
     the header's count grows. */
  static inline void gs_bld_append(gs_rref b, const void *p, int64_t n) {
      if (n <= 0) return;
@@ -3381,10 +3440,10 @@ index 5e4f8a0..bd0c3d2 100644
  R"GSRT(#endif
  )GSRT"
 diff --git a/src/typecheck.h b/src/typecheck.h
-index daf21d6..a48544e 100644
+index 8a4004c..d956afb 100644
 --- a/src/typecheck.h
 +++ b/src/typecheck.h
-@@ -1290,6 +1290,7 @@ struct TypeCheck {
+@@ -1364,6 +1364,7 @@ struct TypeCheck {
      // always one the type at hand contains by value (§3.4), never one a
      // reference leads back to, as `enum L { Nil, Cons { next: L? } }` does.
      int typesbuilding = 0;
@@ -3392,7 +3451,7 @@ index daf21d6..a48544e 100644
      // The types whose instances led to the one being built, outermost
      // first: those being built, and for a pointee that waited, the ones that
      // were when it was met (LimitNestedInsts).
-@@ -1875,11 +1876,14 @@ struct TypeCheck {
+@@ -2036,11 +2037,14 @@ struct TypeCheck {
      // (StoreEvent::src), one whose stores say what it holds. A temporary was
      // filled by whatever made it, and a local reference or slice variable
      // holds what its binding says, which no store records: for those the
@@ -3411,18 +3470,23 @@ index daf21d6..a48544e 100644
      }
      bool ShrinkMayFree(VarDef *root, TypeExpr *bound, bool growonly, TypeExpr *of,
 diff --git a/src/typecheck_builtins.h b/src/typecheck_builtins.h
-index 556a063..734fd32 100644
+index 9d2b3e0..9ca44c1 100644
 --- a/src/typecheck_builtins.h
 +++ b/src/typecheck_builtins.h
-@@ -192,6 +192,17 @@ inline Val TypeCheck::CheckBuiltin(Call *c, const BuiltinDef &d, vector<Node *>
-             v.writable = false;
-             return v;
-         }
+@@ -208,6 +208,22 @@ inline Val TypeCheck::CheckBuiltin(Call *c, const BuiltinDef &d, vector<Node *>
+         case B_REPLACE: return CheckReplace(c, args);
+         case B_RESUME: return CheckResume(c, args, precv, callresulttype);
+         case B_RESULT: return CheckResult(c, args, precv, callresulttype);
 +        case B_STORAGE_SIZE: {
 +            auto av = CheckV(args[0], nullptr);
++            NoUntypedEmptyArray(av, args[0], d.name);
++            if (av.type == nulltype || av.type->kind == TY_VOID || av.type->kind == TY_FN)
++                Error(c, "storage_size requires a value with a runtime storage type");
++            // Inspect the storage without copying or taking a linear value.
++            // Keep the original reference type for code generation.
 +            args[0]->exprtype = av.type;
-+            auto value = DecayRef(av);
-+            if (ClassOf(value.type) == SC_ROOT || ClassOf(value.type) == SC_RESIZABLE)
++            auto sc = ClassOf(DecayedType(av));
++            if (sc == SC_ROOT || sc == SC_RESIZABLE)
 +                Error(c, "storage_size requires a fixed or frozen value, not a root or resizable owner");
 +            Val result;
 +            result.type = ast.inttypes[IS_U64];
@@ -3432,7 +3496,7 @@ index 556a063..734fd32 100644
          case B_COPY: {
              // copy(x): a fresh value from stored one (§4.1), for the
              // destinations that never copy implicitly.
-@@ -2702,13 +2713,18 @@ inline void TypeCheck::CheckShrinkHolders(Node *at, const string &op, VarDef *ro
+@@ -2948,13 +2964,18 @@ inline void TypeCheck::CheckShrinkHolders(Node *at, const string &op, VarDef *ro
          // Where every binding on record is a slot read, which never points
          // into a grow-shrink array, only a binding the record does not show
          // can.
@@ -3453,32 +3517,32 @@ index 556a063..734fd32 100644
          // name a variable holding one into the array, which is where such
          // slices are kept.
 diff --git a/src/typecheck_calls.h b/src/typecheck_calls.h
-index 43822c5..3ee80df 100644
+index 0887c8d..f27a070 100644
 --- a/src/typecheck_calls.h
 +++ b/src/typecheck_calls.h
-@@ -3536,7 +3536,12 @@ inline Val TypeCheck::RetAltVal(FnSpec *spec, const RootAlt &alt, vector<Val> &a
+@@ -3793,7 +3793,12 @@ inline Val TypeCheck::RetAltVal(FnSpec *spec, const RootAlt &alt, vector<Val> &a
          auto ar = ProjectClass(alt.root, base,
                                 view ? a.held.AsRoots() : ClassArgRoots(spec->argtypes[p], a));
          x.TakeAlts(alt.exact || alt.projected ? ar : Bounds(ar));
 -        for (auto &xa : x.alts) xa.slotread = alt.slotread && xa.slotread;
 +        // A checked nonrecursive body may load a reference from a stored
 +        // field even when the container argument itself was not a slot read.
-+        // Preserve that guarantee; recursive bodies still need the incoming
-+        // argument's fact because their back edges can reuse another binding.
-+        auto checkedslot = !spec->inprogress && !spec->sf->isrec;
++        // Preserve that guarantee outside recursive cycles. Even a helper
++        // not itself marked recursive may join one through a back edge.
++        auto checkedslot = !spec->inprogress && !spec->incycle && !spec->sf->isrec;
 +        for (auto &xa : x.alts) xa.slotread = alt.slotread && (checkedslot || xa.slotread);
          if (alt.classread)
              for (size_t k = 0; k < x.alts.size(); k++)
                  x.alts[k].classread = ar.alts[k].exact && IsClassRoot(ar.alts[k].root);
 diff --git a/src/typecheck_flow.h b/src/typecheck_flow.h
-index 1a265c4..b966b4c 100644
+index 99059d4..f8fc386 100644
 --- a/src/typecheck_flow.h
 +++ b/src/typecheck_flow.h
-@@ -2053,6 +2053,19 @@ inline void TypeCheck::CheckFor(ForLoop *x) {
+@@ -2126,6 +2126,17 @@ inline void TypeCheck::CheckFor(ForLoop *x) {
              auto elem = t->kind == TY_ARRAY ? t->arr->sub : t->sub;
              elemtype = elem;
              if (intemp) NoRelRefTempRead(x->iter, t, elem);
-+            if (intemp && t->kind == TY_ARRAY && HoldsPlainRef(t) && !contents.roots.unknown) {
++            if (intemp && t->kind == TY_ARRAY && !contents.roots.unknown && HoldsPlainRef(t)) {
 +                // The loop keeps this temporary alive. Give its storage the
 +                // contents already known for its elements, so shrink checks
 +                // can follow both those roots and later stores through a
@@ -3486,19 +3550,47 @@ index 1a265c4..b966b4c 100644
 +                auto temporary = iv.Root();
 +                temporary->type = t;
 +                temporary->ownerspec = CurRealFrame().spec;
-+                auto saved = fitnode;
-+                fitnode = x;
++                Saved<Node *> saved(fitnode, x);
 +                RecordStore(temporary, contents.roots, iv.byteview, nullptr, contents.from);
-+                fitnode = saved;
 +            }
              x->iterkind = t->kind == TY_ARRAY ? IK_ARRAY : IK_SLICE;
              // Non-fixed elements bind by reference either way (§4.1).
-             if (x->byref && ClassOf(elem) != SC_FIXED) {
+             if (x->byref && ClassOf(elem) != SC_FIXED && !InGenericCode()) {
+@@ -2573,6 +2584,7 @@ inline void TypeCheck::DeferShrinksAtExit(Node *at, const Val &v, TypeExpr *t, i
+     if (!isrs && !HoldsPlainRef(t)) return;
+     auto roots = isrs ? v.AsRoots() : ContentsOf(v);
+     auto pointee = isrs ? PointeeOf(t) : nullptr;
++    vector<TypeExpr *> held;
+     for (auto &bp : blockpos) {
+         if (bp.scopeidx < from) continue;
+         auto &stmts = bp.block->stmts;
+@@ -2584,6 +2596,21 @@ inline void TypeCheck::DeferShrinksAtExit(Node *at, const Val &v, TypeExpr *t, i
+             for (auto &s : it->second) {
+                 if (!ShrinkMayFree(s.root, s.bound, s.growonly, pointee, v.byteview)) continue;
++                // A holder's roots bound all its stored views together, not an
++                // untyped pointer. A grow-shrink element must be able to hold
++                // at least one of their pointees (§5.2). Keep indirect slice
++                // slots, byte views and grow-only chains conservative.
++                if (!isrs && !s.growonly && !v.byteview) {
++                    if (held.empty()) RefPointees(t, held);
++                    if (!held.empty() && none_of(held.begin(), held.end(), [&](TypeExpr *pt) {
++                            return pt->kind == TY_SLICE || ShrinkMayFree(s.root, s.bound, false, pt, false);
++                        })) continue;
++                }
+                 auto into = roots.Any([&](const RootAlt &a) {
++                    // A stored view cannot point into grow-shrink elements
++                    // (§5.2), whether returned directly or inside a holder.
++                    // A reference to a slice variable may reach them indirectly.
++                    if (!s.growonly && a.slotread &&
++                        !(t->kind == TY_REF && t->ref->sub->kind == TY_SLICE)) return false;
+                     // An exact null root is static data, an inexact one
+                     // the globals' depth.
+                     if (!a.root) return !a.exact && Depth(s.root) <= 0;
 diff --git a/src/typecheck_types.h b/src/typecheck_types.h
-index e62732e..9738b6d 100644
+index f0ca884..fdcb6e6 100644
 --- a/src/typecheck_types.h
 +++ b/src/typecheck_types.h
-@@ -31,17 +31,119 @@ inline void TypeCheck::BindGenerics(vector<GenericParam> &generics, vector<TypeE
+@@ -31,17 +31,120 @@ inline void TypeCheck::BindGenerics(vector<GenericParam> &generics, vector<TypeE
          out.push_back({ generics[i].name, args[i] });
  }
  
@@ -3576,7 +3668,8 @@ index e62732e..9738b6d 100644
 +        for (auto &run : FieldRuns(owner)) {
 +            for (size_t i = 0; i < run.fields->size(); ++i) {
 +                auto &field = (*run.fields)[i];
-+                if (!field.ispad) work.push_back({ field.type, (*run.ftypes)[i], &field });
++                if (!field.ispad && !field.hidden)
++                    work.push_back({ field.type, (*run.ftypes)[i], &field });
 +            }
 +        }
 +        while (!work.empty()) {
@@ -3623,7 +3716,7 @@ index e62732e..9738b6d 100644
      if ((int)nested.size() < MAXNESTEDSPECS) return;
      string s = "instantiating ";
      DumpShort(s, t);
-@@ -611,6 +713,15 @@ inline void TypeCheck::RequireComplete(TypeExpr *t, Line l) {
+@@ -731,6 +834,11 @@ inline void TypeCheck::ValidateLinearField(TypeExpr *ft, const Field &f, string_
  }
  
  inline void TypeCheck::ValidateType(TypeExpr *t, Line l, int pos) {
@@ -3631,14 +3724,10 @@ index e62732e..9738b6d 100644
 +    // validation DFS separately; unwinding an error restores the depth too.
 +    if (typevalidationdepth >= 512)
 +        Error(l, "type constructor validation nesting exceeds compiler limit 512");
-+    struct RestoreDepth {
-+        int &depth;
-+        ~RestoreDepth() { --depth; }
-+    } restoredepth { typevalidationdepth };
-+    ++typevalidationdepth;
++    Saved<int> depth(typevalidationdepth, typevalidationdepth + 1);
+     if (t->lq) ValidateLinear(t, l, pos);
      switch (t->kind) {
          case TY_GENERIC:
-             if (t->named->opaque) return;
 diff --git a/src/version.cpp b/src/version.cpp
 index b56aed7..106bda0 100644
 --- a/src/version.cpp
@@ -3651,17 +3740,13 @@ index b56aed7..106bda0 100644
  
  }  // namespace goose
 diff --git a/stdlib/os.goose b/stdlib/os.goose
-index f9a7818..511e6aa 100644
+index d10628e..4de6ea1 100644
 --- a/stdlib/os.goose
 +++ b/stdlib/os.goose
-@@ -80,3 +80,11 @@ fn sleep(seconds: f64) { sleep_ms((seconds * 1000.0) as! i64) }
- 
- // Entropy, for seeding an rng.
- extern fn random_seed() -> u64 = "gs_os_random_u64";
-+
-+// Linux host CSPRNG. Fills all output bytes or returns false; there is no
-+// clock/PRNG fallback. Other hosts must supply their own secret facility.
-+extern fn secure_random(out: u8[:]) -> bool = "gs_os_secure_random";
+@@ -87,3 +87,7 @@ extern fn random_seed() -> u64 = "gs_os_random_u64";
+ // keys and nonces: getentropy(3), or ProcessPrng on Windows. False if the OS
+ // gives none, and then out is not to be used.
+ extern fn random_bytes(out: u8[:]) -> bool = "gs_os_random_bytes";
 +
 +// Main is -1; spawned workers have distinct nonnegative ids, never reused.
 +// Unlike module globals, this identity is not copied into a spawned worker.
@@ -3727,12 +3812,62 @@ index 62292c9..38fd2b1 100644
  // The loop walks the call's result in place, whose elements hold references
  // into arr, while its body pops arr (§5.1).
  struct H { r: i64& }
+diff --git a/test/lifetimes/defer_shrink_exits.goose b/test/lifetimes/defer_shrink_exits.goose
+index 67a1032..15530b2 100644
+--- a/test/lifetimes/defer_shrink_exits.goose
++++ b/test/lifetimes/defer_shrink_exits.goose
+@@ -33,7 +33,45 @@ fn own_array(xs: i64[>..]&) -> i64& {
+     return xs[0];
+ }
+ 
++// A slice read back from a field cannot view grow-shrink elements, even
++// when the caller's storage only bounds the lifetime of that slice.
++struct View { bytes: const u8[:] }
++fn load(v: View) -> const u8[:] { return v.bytes; }
++fn forward(v: View, path: u8[>..<]&) -> const u8[:] {
++    defer { path.clear(); }
++    return load(v);
++}
++fn wrap(v: View, path: u8[>..<]&) -> View {
++    defer { path.clear(); }
++    return View { load(v) };
++}
++
++// A returned bag carries references to caller-owned Items. Cleanup of
++// byte scratch cannot invalidate an Item, even across a helper boundary.
++struct Link { item: Item& }
++struct Bag { entries: Link[] }
++fn collect(item: Item&) -> Bag {
++    var entries: Link[>..] = [];
++    entries.push(Link { item });
++    return Bag { entries };
++}
++fn captured(item: Item&, path: u8[>..<]&) -> Bag {
++    defer { path.clear(); }
++    return collect(item);
++}
++
+ fn main() {
++    var path: u8[>..<] = "path";
++    let input = View { "input" };
++    let result = forward(input, path);
++    assert(path.len == 0 && result == "input");
++    path.push('x');
++    let wrapped = wrap(input, path);
++    assert(path.len == 0 && wrapped.bytes == "input");
++    path.push('y');
++    var item = Item { 37 };
++    let bag = captured(item, path);
++    assert(path.len == 0 && bag.entries[0].item.v == 37);
+     var xs: i64[>..] = [7, 2];
+     log.push(Item { 1 });
+     print(copied(xs), " ", xs[1]);
 diff --git a/src/describe_types.h b/src/describe_types.h
 new file mode 100644
-index 0000000..e37f55e
+index 0000000..a6b22bf
 --- /dev/null
 +++ b/src/describe_types.h
-@@ -0,0 +1,595 @@
+@@ -0,0 +1,601 @@
 +// Resolved metadata for native source generators. No optimizer or backend runs.
 +#pragma once
 +
@@ -3754,9 +3889,8 @@ index 0000000..e37f55e
 +inline vector<TypeExpr *> ParseDescribeRoots(Ast &ast, const vector<string> &names) {
 +    vector<TypeExpr *> roots;
 +    for (auto &name : names) {
-+        auto text = ast.Intern(name);
 +        auto firsttype = ast.alltypes.size(), firstnode = ast.allnodes.size();
-+        Parser p(ast, "<describe-types --type>", text.data(), 0);
++        Parser p(ast, "<describe-types --type>", name, 0);
 +        auto t = p.ParseType();
 +        if (p.lex.tok != T_EOF) p.Error("expected one complete exported type expression");
 +        // A command-line selector is not source text from the root module.
@@ -3823,7 +3957,9 @@ index 0000000..e37f55e
 +            string code = "fn " + (sf->ns.empty() ? "::" + name : name);
 +            DumpGenerics(code, generics);
 +            code += "() -> "; field.type->Dump(code);
-+            code += " { "; code += Source(field.defaultval); code += "\n}\n";
++            // A generated module cannot see file-local namespace aliases.
++            // Dump the parsed names, but retain original text in `written`.
++            code += " { "; field.defaultval->Dump(code, 0); code += "\n}\n";
 +            helper_sources.emplace(name, std::move(code));
 +        }
 +        for (auto sp : sf->specs) {
@@ -3896,6 +4032,9 @@ index 0000000..e37f55e
 +            auto [t, ready] = stack.back(); stack.pop_back();
 +            if (keys.count(t)) continue;
 +            if (!ready) {
++                if (t->lq) Fail(t, "linear ownership cannot be represented by a wire value");
++                if (t->kind == TY_STRUCT && t->struc->st->coro)
++                    Fail(t, "coroutine frames cannot be represented by a wire value");
 +                stack.push_back({ t, true });
 +                EachPart(t, [&](TypeExpr *p) { if (!keys.count(p)) stack.push_back({ p, false }); });
 +                continue;
@@ -4224,6 +4363,8 @@ index 0000000..e37f55e
 +        auto &overloads = ast.LookupFunctions(name, "");
 +        if (overloads.empty()) throw CompileError { cat("describe-types: unknown callable: ", name) };
 +        for (auto sf : overloads) {
++            if (sf->iscoro)
++                throw CompileError { cat("describe-types: coroutine is not a synchronous callable: ", name) };
 +            if (sf->IsGeneric())
 +                throw CompileError { cat("describe-types: callable requires concrete typed parameters: ", name) };
 +            Callable c { sf, {}, sf->rets };
@@ -4328,6 +4469,15 @@ index 0000000..e37f55e
 +}
 +
 +}  // namespace goose
+diff --git a/test/errors_tc/empty_array_storage_size.goose b/test/errors_tc/empty_array_storage_size.goose
+new file mode 100644
+index 0000000..380f517
+--- /dev/null
++++ b/test/errors_tc/empty_array_storage_size.goose
+@@ -0,0 +1,3 @@
++// error: cannot infer the element type of []: storage_size gives it none
++// An untyped empty literal has no element layout to size.
++fn main() { print(storage_size([])); }
 diff --git a/test/errors_tc/literal_sequence_growonly_shrink.goose b/test/errors_tc/literal_sequence_growonly_shrink.goose
 new file mode 100644
 index 0000000..1bbc965
@@ -4454,6 +4604,26 @@ index 0000000..b45d5e2
 +    scratch.resize(0, 0);
 +    assert(state.value == 7);
 +}
+diff --git a/test/errors_tc/storage_size_function.goose b/test/errors_tc/storage_size_function.goose
+new file mode 100644
+index 0000000..9053cc7
+--- /dev/null
++++ b/test/errors_tc/storage_size_function.goose
+@@ -0,0 +1,4 @@
++// error: storage_size requires a value with a runtime storage type
++// A function name denotes a compile-time value, not a native pointer.
++fn next(x: i64) -> i64 { x + 1 }
++fn main() { print(storage_size(next)); }
+diff --git a/test/errors_tc/storage_size_linear_dropped.goose b/test/errors_tc/storage_size_linear_dropped.goose
+new file mode 100644
+index 0000000..b26aaa9
+--- /dev/null
++++ b/test/errors_tc/storage_size_linear_dropped.goose
+@@ -0,0 +1,4 @@
++// error: this linear u64 is dropped
++// Inspecting storage is not a destination for a fresh linear result.
++trusted fn acquire() -> linear u64 { return 41; }
++fn main() { print(storage_size(acquire())); }
 diff --git a/test/lifetimes/literal_sequence_shrink.goose b/test/lifetimes/literal_sequence_shrink.goose
 new file mode 100644
 index 0000000..60abaad
@@ -4568,4 +4738,21 @@ index 0000000..46549cf
 +    var flag_calls: u32 = 0;
 +    for input in flags { flag(input); flag_calls++; }
 +    assert(number_calls == 2 && flag_calls == 2);
++}
+diff --git a/test/lifetimes/storage_size_linear.goose b/test/lifetimes/storage_size_linear.goose
+new file mode 100644
+index 0000000..f94e66d
+--- /dev/null
++++ b/test/lifetimes/storage_size_linear.goose
+@@ -0,0 +1,11 @@
++// Measuring a linear reference borrows it, sizes its pointee, and leaves
++// the obligation with the variable that held it.
++struct Node { value: u32 }
++var nodes: Node[>..] = [];
++trusted fn acquire() -> linear Node& { return nodes.push(Node { 7 }); }
++trusted fn release(handle: linear Node&) { assert(handle.value == 7); }
++fn main() {
++    let handle = acquire();
++    assert(storage_size(handle) == 4);
++    release(handle);
 +}

@@ -1472,7 +1472,7 @@
             "kind": "assertion",
             "command": "native:goose_wire/name_index_host_test.goose",
             "path": "goose_wire/name_index_host_test.goose",
-            "sha256": "22adfe786244967beda68c23ece05dcc2eaf4bf938b8fab40386fd134171c416",
+            "sha256": "6bee13b2d4ced52807d9824f59df9b91ba1f3536b840f3fd1e1ea4a9264a5b25",
             "anchors": [
               {
                 "text": "assert(!goose_wire_siphash::host_key_initialized());",
@@ -1480,7 +1480,7 @@
                 "line": 12
               },
               {
-                "text": "assert(secure_random(secret));",
+                "text": "assert(random_bytes(secret));",
                 "occurrences": 2,
                 "line": 23
               },
@@ -1777,7 +1777,7 @@
             "kind": "assertion",
             "command": "native:goose_wire/name_index_host_test.goose",
             "path": "goose_wire/name_index_host_test.goose",
-            "sha256": "22adfe786244967beda68c23ece05dcc2eaf4bf938b8fab40386fd134171c416",
+            "sha256": "6bee13b2d4ced52807d9824f59df9b91ba1f3536b840f3fd1e1ea4a9264a5b25",
             "anchors": [
               {
                 "text": "assert(!goose_wire_siphash::host_key_initialized());",
@@ -1785,7 +1785,7 @@
                 "line": 12
               },
               {
-                "text": "assert(secure_random(secret));",
+                "text": "assert(random_bytes(secret));",
                 "occurrences": 2,
                 "line": 23
               },
@@ -2362,7 +2362,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert \"DEFAULT_HOOK_EXECUTED\" not in first.stdout, \"export executed a default hook\"",
@@ -2384,10 +2384,10 @@
             "sources": [
               {
                 "path": "compiler/src/main.cpp",
-                "sha256": "a7b816799594567e65109986303153ba806f74f55a0ac67ed173b43ecd367520",
+                "sha256": "4acfa7b964a5458a4576ad1439d99509eab448005ff8ab212e3a188939b44ef5",
                 "lines": [
-                  199,
-                  449
+                  210,
+                  541
                 ],
                 "function": "ParseProgram",
                 "finding": "The real compiler parser loads AST declarations from imports; loaded.insert gates enqueueing and imported modules retain package ownership. No ad-hoc metadata source scraper substitutes for name resolution.",
@@ -2395,16 +2395,16 @@
                   {
                     "text": "void ParseProgram(Ast &ast, const string &rootpath, const vector<string> &stdlibdirs,",
                     "occurrences": 1,
-                    "line": 199
+                    "line": 210
                   }
                 ]
               },
               {
                 "path": "compiler/src/main.cpp",
-                "sha256": "a7b816799594567e65109986303153ba806f74f55a0ac67ed173b43ecd367520",
+                "sha256": "4acfa7b964a5458a4576ad1439d99509eab448005ff8ab212e3a188939b44ef5",
                 "lines": [
-                  1653,
-                  1714
+                  1710,
+                  1770
                 ],
                 "function": "main / compile lambda",
                 "finding": "ParseProgram and ResolveTypeNames precede the describe-types branch; successful metadata output returns before ordinary optimizer and backend work.",
@@ -2412,16 +2412,16 @@
                   {
                     "text": "        if (verb == \"describe-types\") described = ParseDescribeRoots(ast, describeroots);",
                     "occurrences": 1,
-                    "line": 1662
+                    "line": 1719
                   }
                 ]
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
-                  478,
-                  515
+                  482,
+                  524
                 ],
                 "function": "DescribeTypes",
                 "finding": "Uses the actual TypeCheck; each requested root and callable signature is validated before Gather and CheckDefaultHelpers. Hooks/defaults are not called to discover their values.",
@@ -2429,16 +2429,16 @@
                   {
                     "text": "inline string DescribeTypes(Ast &ast, const vector<TypeExpr *> &roots,",
                     "occurrences": 1,
-                    "line": 478
+                    "line": 482
                   }
                 ]
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
-                  134,
-                  221
+                  133,
+                  220
                 ],
                 "function": "TypeDescription::EachPart / Token / Key",
                 "finding": "Explicit syntax stack constructs length-delimited concrete structural keys. Nominal qualified declaration identity, qualifiers, concrete arguments and storage details are part of identity; the provenance digest is not used as equality.",
@@ -2446,16 +2446,16 @@
                   {
                     "text": "    const string &Key(TypeExpr *root) {",
                     "occurrences": 1,
-                    "line": 157
+                    "line": 158
                   }
                 ]
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
-                  302,
-                  332
+                  306,
+                  335
                 ],
                 "function": "TypeDescription::Add / Gather",
                 "finding": "types.emplace(Key(t),t) admits each concrete identity once; the pending vector visits instantiated compiler field types; sorted full keys determine dense IDs.",
@@ -2463,16 +2463,16 @@
                   {
                     "text": "    void Gather() {",
                     "occurrences": 1,
-                    "line": 307
+                    "line": 311
                   }
                 ]
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
                   62,
-                  121
+                  123
                 ],
                 "function": "TypeDescription::CheckDefaultHelper / CheckDefaultHelpers",
                 "finding": "Default helper body is cloned from the compiler AST retaining namespace/generic bindings and checked by CheckStandalone, not evaluated to obtain a default value.",
@@ -2480,16 +2480,16 @@
                   {
                     "text": "    void CheckDefaultHelper(TypeExpr *owner, const Field &field, TypeExpr *ft,",
                     "occurrences": 1,
-                    "line": 63
+                    "line": 62
                   }
                 ]
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
-                  339,
-                  402
+                  343,
+                  405
                 ],
                 "function": "TypeDescription::Source / Fields",
                 "finding": "The only default-expression source copying uses compiler start/end spans and independently checked helper metadata. It is not type discovery by scraping source text.",
@@ -2497,16 +2497,16 @@
                   {
                     "text": "    string_view Source(Node *n) {",
                     "occurrences": 1,
-                    "line": 348
+                    "line": 352
                   }
                 ]
               },
               {
                 "path": "compiler/src/typecheck.h",
-                "sha256": "00b61a3c4df5bdd9177beaaf9ef3e39aedb428053b5653f38aa0a6567e8d519c",
+                "sha256": "3f9efa6d6f6b2d477368ff3d94f0bf2f25975e76e2a4a160b9504e9d027bfa0c",
                 "lines": [
-                  3050,
-                  3101
+                  3369,
+                  3420
                 ],
                 "function": "TypeCheck::TypeCheck",
                 "finding": "The exporter invokes genuine declaration instantiation, pool/index resolution and compiler root checking. This is static checking; main.cpp returns before code execution.",
@@ -2514,7 +2514,7 @@
                   {
                     "text": "    TypeCheck(Ast &_ast, bool _library = false, bool _nomain = false) : ast(_ast), library(_library), nomain(_nomain) {",
                     "occurrences": 1,
-                    "line": 3050
+                    "line": 3369
                   }
                 ]
               }
@@ -2568,7 +2568,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert len(graph[\"compiler_commit\"]) == 40",
@@ -2664,7 +2664,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "run(\"check\", \"spellings.goose\", \"--offline\")",
@@ -2734,7 +2734,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert [f[\"index\"] for f in fields] == list(range(len(fields)))",
@@ -2749,12 +2749,12 @@
               {
                 "text": "assert all(d[\"helper_arguments\"] == [] and len(d[\"helper_results\"]) == 1 for d in defaults)",
                 "occurrences": 1,
-                "line": 120
+                "line": 121
               },
               {
                 "text": "run(\"check\", \"helpers.goose\", \"--offline\")",
                 "occurrences": 1,
-                "line": 129
+                "line": 130
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -2804,7 +2804,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert event[\"storage\"] == \"variable\"",
@@ -2823,7 +2823,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert [f[\"index\"] for f in fields] == list(range(len(fields)))",
@@ -2952,7 +2952,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert len(graph[\"callables\"]) == 2",
@@ -3031,17 +3031,17 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert \"models.goose\" in dependencies and any(p.endswith(\"dependency.goose\") for p in dependencies)",
                 "occurrences": 1,
-                "line": 131
+                "line": 132
               },
               {
                 "text": "assert dependencies != updated, \"imported input changes must change dependency digests\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 136
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -3093,27 +3093,27 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "([\"describe-types\", \"models.goose\", \"--type\", \"i64\", \"--schema\", \"goose.describe-types/2\"], \"unsupported schema\")",
                 "occurrences": 1,
-                "line": 144
+                "line": 148
               },
               {
                 "text": "([\"describe-types\", \"models.goose\", \"--type\", \"i64\", \"--target\", \"other\"], \"unsupported option\")",
                 "occurrences": 1,
-                "line": 147
+                "line": 151
               },
               {
                 "text": "assert result.stdout == \"\", (command, \"partial metadata escaped on failure\", result.stdout)",
                 "occurrences": 1,
-                "line": 153
+                "line": 157
               },
               {
                 "text": "assert message in result.stderr, (command, message, result.stderr)",
                 "occurrences": 1,
-                "line": 154
+                "line": 158
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -3165,7 +3165,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert keys == sorted(set(keys))",
@@ -3184,7 +3184,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "(\"Shift\", [(0, 0), (1, 0)]),\n            (\"Cascade\", [(0, 0, 0), (1, 1, 0), (2, 1, 0)]),\n            (\"Reset\", [(0,), (1,)]),",
@@ -3275,17 +3275,17 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "([\"describe-types\", \"expanding.goose\", \"--type\", \"expanding::Grow<u8>\"], \"expanding generic type graph\")",
                 "occurrences": 1,
-                "line": 148
+                "line": 152
               },
               {
                 "text": "assert message in result.stderr, (command, message, result.stderr)",
                 "occurrences": 1,
-                "line": 154
+                "line": 158
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -3315,37 +3315,37 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "(\"Rotate<u8, u16>\", \"advance\", \"Rotate<u16[], u8>\"),\n            (\"Hidden<u8>\", \"wrapped\", \"Hidden<u8[]>\"),\n            (\"Indirect<u8>\", \"wrapped\", \"Indirect<u8[]>\"),",
                 "occurrences": 1,
-                "line": 156
+                "line": 160
               },
               {
                 "text": "result = run(\"describe-types\", \"expanding.goose\", \"--offline\", \"--type\",\n                         f\"expanding::{root}\", success=False)",
                 "occurrences": 1,
-                "line": 160
+                "line": 164
               },
               {
                 "text": "assert result.returncode > 0 and not result.stdout",
                 "occurrences": 1,
-                "line": 162
+                "line": 166
               },
               {
                 "text": "assert \"expanding generic type graph\" in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 163
+                "line": 167
               },
               {
                 "text": "assert root in result.stderr and next_type in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 164
+                "line": 168
               },
               {
                 "text": "assert f\"originating field {field} at expanding.goose:\" in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 165
+                "line": 169
               }
             ],
             "execution_reason": "Rotate, Hidden and Indirect must fail normally without partial metadata and identify both concrete argument lists and the originating field."
@@ -3399,7 +3399,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert keys == sorted(set(keys))",
@@ -3442,28 +3442,28 @@
             "sources": [
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "function": "TypeDescription::Add / Gather",
                 "lines": [
-                  302,
-                  332
+                  306,
+                  335
                 ],
                 "finding": "Full-key deduplication and iterative pending traversal visit resolved concrete dependencies once, assigning dense IDs deterministically.",
                 "anchors": [
                   {
                     "text": "    void Gather() {",
                     "occurrences": 1,
-                    "line": 307
+                    "line": 311
                   }
                 ]
               },
               {
                 "path": "compiler/src/typecheck_types.h",
-                "sha256": "faef2c6565ffd35af0610aa4b9e73b96488ee69ad6601b26221f371c2cffc1c3",
+                "sha256": "a13de2631eb06b8692c2492448e1f7ec0ee8333461bcd9e199bd15601b8bfbf6",
                 "function": "TypeCheck::LimitNestedInsts",
                 "lines": [
                   38,
-                  154
+                  159
                 ],
                 "finding": "A 256-frame limit bounds nominal nesting independently of generic growth. The separate iterative parameter-flow search requires a constructor-growing edge on a cycle; diagnostics render the concrete chain and originating field.",
                 "anchors": [
@@ -3490,34 +3490,34 @@
                   {
                     "text": "if (path.count(&args(instance))) record(owner, field, raw);",
                     "occurrences": 1,
-                    "line": 121
+                    "line": 122
                   },
                   {
                     "text": "auto message = describe(\"expanding generic type graph: \");",
                     "occurrences": 1,
-                    "line": 141
+                    "line": 142
                   },
                   {
                     "text": "Append(message, \"; concrete arguments grow through the originating field \",\n                   field->name, \" at \", Where(field->line), \":\", field->line.col);\n            Error(field->line, message);",
                     "occurrences": 1,
-                    "line": 142
+                    "line": 143
                   }
                 ]
               },
               {
                 "path": "compiler/src/typecheck_types.h",
-                "sha256": "faef2c6565ffd35af0610aa4b9e73b96488ee69ad6601b26221f371c2cffc1c3",
+                "sha256": "a13de2631eb06b8692c2492448e1f7ec0ee8333461bcd9e199bd15601b8bfbf6",
                 "function": "TypeCheck::ValidateType",
                 "lines": [
-                  716,
-                  752
+                  835,
+                  877
                 ],
                 "finding": "Nonnominal recursive constructor traversal is separately bounded at 512; RAII decrements depth on normal or exceptional unwinding.",
                 "anchors": [
                   {
                     "text": "        Error(l, \"type constructor validation nesting exceeds compiler limit 512\");",
                     "occurrences": 1,
-                    "line": 719
+                    "line": 840
                   }
                 ]
               },
@@ -3642,12 +3642,12 @@
             "kind": "assertion",
             "command": "conformance:ownership",
             "path": "compiler-conformance/ownership_test.py",
-            "sha256": "4df338a187cc44d86653652e7616d9aff1f264df9a61e5fdb4e3a6908754a493",
+            "sha256": "9318dc6fd3e56f3e0445576a51695afc8dfd2a3460c9317d409248bdb44480f5",
             "anchors": [
               {
                 "text": "passed = passed and re.search(expression, result.stderr, flags=re.IGNORECASE) is not None",
                 "occurrences": 1,
-                "line": 70
+                "line": 94
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -3856,7 +3856,7 @@
               },
               {
                 "path": "derive/derive.goose",
-                "sha256": "5f02c48a4f7fef713e19381373e191582949d5c87414be0c985819bc67a56527",
+                "sha256": "78a686a48eb7ae09d0177d162ed19b033b6c43c9905fa21f3a2fcecdf1ff3c62",
                 "lines": [
                   387,
                   437
@@ -3873,10 +3873,10 @@
               },
               {
                 "path": "compiler/src/describe_types.h",
-                "sha256": "214928d61566267251e5e2d46cd6e51a563492f98f9c5b761a75b5b8473babc5",
+                "sha256": "b10c3df26c7bc9c1b555327e54fb5e82221ea52f21cd59c28ae87d5c8e9ad84e",
                 "lines": [
-                  478,
-                  515
+                  482,
+                  524
                 ],
                 "function": "DescribeTypes",
                 "finding": "Explicit exception: resolved metadata export is a C++ compiler extension using the compiler AST and TypeCheck, not a Goose module.",
@@ -3884,7 +3884,7 @@
                   {
                     "text": "inline string DescribeTypes(Ast &ast, const vector<TypeExpr *> &roots,",
                     "occurrences": 1,
-                    "line": 478
+                    "line": 482
                   }
                 ]
               },
@@ -3907,10 +3907,10 @@
               },
               {
                 "path": "compiler/src/runtime/runtime_os.h",
-                "sha256": "38d3e4ea3a51e91b9dec459e183cb9867a8f9a10ad15ae96ef648aa83d19194c",
+                "sha256": "f7a90ff9985365c4fec4c6995081862be459c4f57774a60fb0b517d094dcd3ec",
                 "lines": [
-                  605,
-                  634
+                  376,
+                  708
                 ],
                 "function": "gs_os_formatter_child / gs_os_format_goose",
                 "finding": "Host implementation executes the selected compiler with format - and propagates child/read/stream failures before appending successful output. This formats generated Goose; it implements neither policy nor codecs.",
@@ -3918,13 +3918,13 @@
                   {
                     "text": "GS_API uint8_t gs_os_format_goose(sl_u8 compiler, sl_u8 source, gs_rref formatted, gs_rref diagnostic) {",
                     "occurrences": 1,
-                    "line": 605
+                    "line": 679
                   }
                 ]
               },
               {
                 "path": "goose_wire/json_format.goose",
-                "sha256": "1ff08fd9ae7e987588aa7bb6fc4dd6c9f52932de2c5b45a49ef6edd918a3a788",
+                "sha256": "ee2b9fed600441994803782e9183bd1be95b0e11b9fa0f6468eb204ae575f4a1",
                 "lines": [
                   464,
                   646
@@ -4002,10 +4002,10 @@
               },
               {
                 "path": "goose_wire/direct_json.goose",
-                "sha256": "1ba8ecda586505d408561ebe73848f707f697f09a0f29e002b690372ba4223aa",
+                "sha256": "3a2357136ee2b75d79a57ed1f2eeaba71d2802aacf2411eeb75872fd2b87fefe",
                 "lines": [
-                  188,
-                  270
+                  191,
+                  273
                 ],
                 "function": "goose_wire_encode::begin / scalar for goose_wire_direct_json::Encoder",
                 "finding": "Native direct JSON overloads validate events and use shared Goose integer/float/Unicode conversion helpers.",
@@ -4013,16 +4013,16 @@
                   {
                     "text": "fn goose_wire_encode::scalar(encoder: goose_wire_direct_json::Encoder&, ws: goose_wire_workspace::DecodeWorkspace&,",
                     "occurrences": 1,
-                    "line": 218
+                    "line": 221
                   }
                 ]
               },
               {
                 "path": "goose_wire/direct_binary.goose",
-                "sha256": "81cbd11b857c68ad74fbfe9feb47314c8b3dae3624c2c74b76d174de5b7c7be0",
+                "sha256": "d9940b9d7eb51da5a174777cb91118b8307b649cbc5cdfed43222a0b1afacec7",
                 "lines": [
-                  148,
-                  214
+                  149,
+                  220
                 ],
                 "function": "goose_wire_direct_binary::payload / scalar_bits",
                 "finding": "Native format routing selects Goose CBOR/MessagePack/Postcard byte primitives; this is actual encoding logic, not extension-only provenance.",
@@ -4030,19 +4030,19 @@
                   {
                     "text": "fn scalar_bits<P>(encoder: Encoder<P>&, ws: goose_wire_workspace::DecodeWorkspace&, kind: u8, a: u64, b: u64) -> bool {",
                     "occurrences": 1,
-                    "line": 161
+                    "line": 162
                   }
                 ]
               },
               {
                 "path": "goose_wire/siphash.goose",
-                "sha256": "ca6b4898bccc0956f7ca0f4a44a582e7e8b22aae73b8333a05db52829bf6a934",
+                "sha256": "bd885637e78b9599b12d057b5b0adaf9ea3b11dd36132677df0b2cd92388f3b0",
                 "lines": [
-                  58,
-                  75
+                  53,
+                  82
                 ],
                 "function": "goose_wire_siphash::ensure_host_key / host_hash",
-                "finding": "Host secure_random supplies entropy; native Goose hash rounds and static work callbacks consume it. Host entropy is a platform facility, not a foreign serialization implementation.",
+                "finding": "Goose os.random_bytes supplies entropy; native Goose hash rounds and static work callbacks consume it. Host entropy is a platform facility, not a foreign serialization implementation.",
                 "anchors": [
                   {
                     "text": "fn ensure_host_key() -> u64, bool {",
@@ -4053,18 +4053,18 @@
               },
               {
                 "path": "derive/validation.goose",
-                "sha256": "836c676927f094456bbace6e5279487e5c3e12fef131364fb7350860938e47f2",
+                "sha256": "ae48df49dbac77e0b903f0b89442090cc55ac1d7204834ea2ef1c9694d38f0dd",
                 "function": "goose_wire_derive_validation::stage / check / cleanup",
                 "lines": [
-                  20,
-                  27
+                  19,
+                  26
                 ],
                 "finding": "Explicit platform exception for private filesystem/process isolation: compiler checking is invoked as a host facility and does not implement runtime parsing or mapping algorithms.",
                 "anchors": [
                   {
                     "text": "extern fn check(compiler: const u8[:], root: const u8[:], diagnostics: u8[>..]&, diagnostic: u8[>..]&) -> bool = \"gs_os_check_goose\";",
                     "occurrences": 1,
-                    "line": 26
+                    "line": 25
                   }
                 ]
               }
@@ -4705,12 +4705,12 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "run(\"check\", \"helpers.goose\", \"--offline\")",
                 "occurrences": 1,
-                "line": 129
+                "line": 130
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -4893,7 +4893,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert first.stdout == second.stdout, \"export is not byte-deterministic\"",
@@ -5029,12 +5029,12 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert dependencies != updated, \"imported input changes must change dependency digests\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 136
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -5393,7 +5393,7 @@
             "sources": [
               {
                 "path": "derive/derive.goose",
-                "sha256": "5f02c48a4f7fef713e19381373e191582949d5c87414be0c985819bc67a56527",
+                "sha256": "78a686a48eb7ae09d0177d162ed19b033b6c43c9905fa21f3a2fcecdf1ff3c62",
                 "function": "goose_wire_derive::root_dispatch / registrations",
                 "lines": [
                   304,
@@ -5460,7 +5460,7 @@
               },
               {
                 "path": "derive/enums.goose",
-                "sha256": "88734647f4dd687bc32b220fcb388da6cb5f161bb55bc943bc96c100e7501c75",
+                "sha256": "f1e2200998fb43d43eb0fd6720d1f5b976883f75e9defea342d15d0b2884f258",
                 "function": "goose_wire_derive_enums::writer",
                 "lines": [
                   388,
@@ -5482,18 +5482,18 @@
               },
               {
                 "path": "compiler/src/typecheck_types.h",
-                "sha256": "faef2c6565ffd35af0610aa4b9e73b96488ee69ad6601b26221f371c2cffc1c3",
+                "sha256": "a13de2631eb06b8692c2492448e1f7ec0ee8333461bcd9e199bd15601b8bfbf6",
                 "function": "TypeCheck::ValidateType TY_FN admission",
                 "lines": [
-                  716,
-                  752
+                  835,
+                  877
                 ],
                 "finding": "Runtime function-value storage is rejected by the genuine native compiler, distinct from allowed compile-time generic callable parameters.",
                 "anchors": [
                   {
                     "text": "            Error(l, \"function value types are compile-time only and cannot be stored\");",
                     "occurrences": 1,
-                    "line": 745
+                    "line": 863
                   }
                 ]
               }
@@ -5532,22 +5532,22 @@
             "kind": "assertion",
             "command": "integration:derive/backend_integration.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "assert(external_count::canonical_fixture());",
                 "occurrences": 1,
-                "line": 51
+                "line": 53
               }
             ],
             "execution_reason": "The real compiler imports and instantiates the registered native external backend, executes concrete statically forwarded callbacks, checks its independently owned completion and exercises every library admission boundary."
@@ -5755,62 +5755,62 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
                 "occurrences": 1,
-                "line": 66
+                "line": 62
               },
               {
                 "text": "'.backends[0].functions.boolean = \"external_count::wrong_boolean\"' \\",
                 "occurrences": 1,
-                "line": 75
+                "line": 71
               },
               {
                 "text": "'.backends[0].functions.boolean = \"external_count::boolean(); abort(1)\"' \\",
                 "occurrences": 1,
-                "line": 79
+                "line": 75
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -5819,57 +5819,57 @@
             "kind": "assertion",
             "command": "integration:derive/backend_integration.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": ".types[\"external_count::Choice\"] = {derive:[\"serialize\"],variants:{Number:{shape:\"newtype\"},Pair:{shape:\"tuple\"},Masked:{skip_serializing:true}}} |\n    .backends[0].selection.types = [\"external_count::Choice\"] |\n    .backends[0].capabilities.model = [7,27,28,29]' \"$work/goose_wire.json\" > \"$work/choice.json\"",
                 "occurrences": 1,
-                "line": 141
+                "line": 132
               },
               {
                 "text": "match result { Value count => assert(count.events == expected), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 155
+                "line": 146
               },
               {
                 "text": "check(external_count::Choice.Idle, 1);",
                 "occurrences": 1,
-                "line": 158
+                "line": 149
               },
               {
                 "text": "check(external_count::Choice.Number { 7 }, 2);",
                 "occurrences": 1,
-                "line": 159
+                "line": 150
               },
               {
                 "text": "check(external_count::Choice.Pair { 3, 5 }, 3);",
                 "occurrences": 1,
-                "line": 160
+                "line": 151
               },
               {
                 "text": "\"$compiler\" \"$work/choice.goose\"",
                 "occurrences": 1,
-                "line": 163
+                "line": 154
               },
               {
                 "text": "for missing in 27 28 29; do",
                 "occurrences": 1,
-                "line": 164
+                "line": 155
               },
               {
                 "text": "jq --argjson missing \"$missing\" '.backends[0].capabilities.model |= (. - [$missing] + [15,30])' \"$work/choice.json\" > \"$work/missing.json\"",
                 "occurrences": 1,
-                "line": 165
+                "line": 156
               },
               {
                 "text": "if generate \"$work/missing.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 166
+                "line": 157
               },
               {
                 "text": "grep -q 'outside the backend capability set' \"$work/rejected.log\"",
                 "occurrences": 1,
-                "line": 170
+                "line": 161
               }
             ],
             "execution_reason": "The external backend consumer counts unit, newtype and tuple events with only the requested capabilities. Removing each required variant operation must fail for the capability diagnostic even with text and struct-variant support."
@@ -6109,7 +6109,7 @@
             "sources": [
               {
                 "path": "derive/derive.goose",
-                "sha256": "5f02c48a4f7fef713e19381373e191582949d5c87414be0c985819bc67a56527",
+                "sha256": "78a686a48eb7ae09d0177d162ed19b033b6c43c9905fa21f3a2fcecdf1ff3c62",
                 "lines": [
                   387,
                   437
@@ -6126,10 +6126,10 @@
               },
               {
                 "path": "derive/emit.goose",
-                "sha256": "e0008488dced63acd058a5cdc56290db4058699fd8f28a038ba31733cbcf51fa",
+                "sha256": "c40cc2ddd4cab893357d0a6ccc66ea1652202fe59fd891e8dc66eab67ec686bf",
                 "lines": [
                   248,
-                  298
+                  312
                 ],
                 "function": "goose_wire_derive_emit::writers",
                 "finding": "A finite graph-node loop emits only encode-needed typed wrappers; scalar nodes call shared goose_wire_encode operations and child nodes call a canonical write_ID.",
@@ -6143,10 +6143,10 @@
               },
               {
                 "path": "derive/emit.goose",
-                "sha256": "e0008488dced63acd058a5cdc56290db4058699fd8f28a038ba31733cbcf51fa",
+                "sha256": "c40cc2ddd4cab893357d0a6ccc66ea1652202fe59fd891e8dc66eab67ec686bf",
                 "lines": [
-                  397,
-                  498
+                  411,
+                  512
                 ],
                 "function": "goose_wire_derive_emit::readers",
                 "finding": "Only decode-needed node wrappers are generated; integer/float bodies call shared runtime conversion rather than reproducing lexical/arithmetic algorithms per model type.",
@@ -6154,16 +6154,16 @@
                   {
                     "text": "fn readers(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&,",
                     "occurrences": 1,
-                    "line": 397
+                    "line": 411
                   }
                 ]
               },
               {
                 "path": "goose_wire/decode.goose",
-                "sha256": "6a2d7ad41efc1ea929ca8766efd933842b905fe2cede536f4b8b55eff13ac1bc",
+                "sha256": "f229b6953058232599d2c525e3df0c3ae25e1eb71beb5e687eaac6f788fdf1e7",
                 "lines": [
                   95,
-                  222
+                  235
                 ],
                 "function": "goose_wire_decode::check / make / peek / consume / boolean",
                 "finding": "Common non-model-generic cursor/state machinery is outside generated application wrappers. This is an explicit sharing boundary regardless of dead-code removal.",
@@ -6211,7 +6211,7 @@
               },
               {
                 "path": "goose_wire/workspace.goose",
-                "sha256": "934a180cc006d40b16a4523ff4a9467e1492c5854bd45a48cf8b36389f700f49",
+                "sha256": "9051564dd70bdd5a1db9dba1383e5923d3d42c7e7b2f5f7c14836660c764e232",
                 "lines": [
                   67,
                   81
@@ -6228,10 +6228,10 @@
               },
               {
                 "path": "derive/resume.goose",
-                "sha256": "d5e0b6fee5fb447977540de6f7c74472401b26aa0481564841ac08aece467ae9",
+                "sha256": "811c46e6b90b00323d3d2c07cf6103d84c38e54cc8bbe5474d9651a0d6250183",
                 "lines": [
-                  619,
-                  700
+                  600,
+                  681
                 ],
                 "function": "goose_wire_derive_resume::decoder_format / decoders",
                 "finding": "Per-root generated wrappers call selected shared native parser begin/feed operations. Their source does not contain copied backend scanners.",
@@ -6239,16 +6239,16 @@
                   {
                     "text": "fn decoder_format(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, root: u32, name: const u8[:], parser: const u8[:], source: const u8[:], owned: bool) {",
                     "occurrences": 1,
-                    "line": 619
+                    "line": 600
                   }
                 ]
               },
               {
                 "path": "derive/descriptors.goose",
-                "sha256": "5f8b90621d47600dde9091b2f7be30319094e01a8c4b4a060f8ba96afd4e2fea",
+                "sha256": "74b7b945603880feba7b01f57f922e71e61691d5af9aa18732e72d792aea6a69",
                 "lines": [
-                  484,
-                  573
+                  489,
+                  578
                 ],
                 "function": "goose_wire_derive_descriptors::output",
                 "finding": "A single shared generated describe entrypoint populates selected descriptor graph records; mapping-context branches select data, rather than copying common descriptor algorithms per root.",
@@ -6256,7 +6256,7 @@
                   {
                     "text": "fn output(out: u8[>..]&, graph: goose_wire_descriptor::DescriptorGraph&,",
                     "occurrences": 1,
-                    "line": 484
+                    "line": 489
                   }
                 ]
               },
@@ -6279,7 +6279,7 @@
               },
               {
                 "path": "derive/derive.goose",
-                "sha256": "5f02c48a4f7fef713e19381373e191582949d5c87414be0c985819bc67a56527",
+                "sha256": "78a686a48eb7ae09d0177d162ed19b033b6c43c9905fa21f3a2fcecdf1ff3c62",
                 "function": "goose_wire_derive::emission_scope / requirements",
                 "lines": [
                   31,
@@ -6321,33 +6321,33 @@
               },
               {
                 "path": "derive/resume.goose",
-                "sha256": "d5e0b6fee5fb447977540de6f7c74472401b26aa0481564841ac08aece467ae9",
+                "sha256": "811c46e6b90b00323d3d2c07cf6103d84c38e54cc8bbe5474d9651a0d6250183",
                 "function": "goose_wire_derive_resume::encoder_scope / encoders",
                 "lines": [
-                  457,
-                  571
+                  448,
+                  552
                 ],
                 "finding": "Encoder state contains projection pools only for the concrete root’s actual codec closure: conversions traverse surrogates, enabled structural fields and builtin/adapter delegated codec leaves. Reusable visited flags/worklist avoid repeated state-wide clearing. Generated root-typed release overloads retire only those pools, while common scratch release and per-frame cleanup remain shared. The separate finite root dispatch needs no dynamically extensible registry or blanket module-wide projection inventory.",
                 "anchors": [
                   {
                     "text": "fn encoder_scope(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&, root: u32, seen: bool[>..]&, pending: u32[>..]&) -> bool {",
                     "occurrences": 1,
-                    "line": 457
+                    "line": 448
                   },
                   {
                     "text": "if !encoder_scope(graph, plan, meta, side, root, scope, pending) { return false; }",
                     "occurrences": 1,
-                    "line": 537
+                    "line": 528
                   },
                   {
                     "text": "for id in pending {",
                     "occurrences": 3,
-                    "line": 459
+                    "line": 450
                   },
                   {
                     "text": "if !goose_wire_derive_composition::replay_dependencies(graph, meta, side, field, pending, seen) { return false; }",
                     "occurrences": 1,
-                    "line": 515
+                    "line": 506
                   }
                 ]
               }
@@ -6838,12 +6838,12 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "([\"describe-types\", \"models.goose\", \"--type\", \"i64\", \"--schema\", \"goose.describe-types/2\"], \"unsupported schema\")",
                 "occurrences": 1,
-                "line": 144
+                "line": 148
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -8936,7 +8936,7 @@
             "kind": "assertion",
             "command": "integration:derive/resume_examples/integration.sh",
             "path": "derive/resume_examples/check.goose.in",
-            "sha256": "7f9624254f4b19c33b3f34a0724c60092676b3456abdbd03563b361670a3c739",
+            "sha256": "ff19b4b534445f32af86932aaf43e31fa8a84b36dfeb4fac1177e49c63b19224",
             "anchors": [
               {
                 "text": "assert(sink.bytes == \"{\\\"child\\\":{\\\"wire\\\":7,\\\"enabled\\\":true},\\\"values\\\":[1,2,3]}\");",
@@ -9253,7 +9253,7 @@
             "kind": "assertion",
             "command": "integration:derive/resume_examples/integration.sh",
             "path": "derive/resume_examples/check.goose.in",
-            "sha256": "7f9624254f4b19c33b3f34a0724c60092676b3456abdbd03563b361670a3c739",
+            "sha256": "ff19b4b534445f32af86932aaf43e31fa8a84b36dfeb4fac1177e49c63b19224",
             "anchors": [
               {
                 "text": "assert(sink.bytes == \"{\\\"child\\\":{\\\"wire\\\":7,\\\"enabled\\\":true},\\\"values\\\":[1,2,3]}\");",
@@ -11121,7 +11121,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert \"DEFAULT_HOOK_EXECUTED\" not in first.stdout, \"export executed a default hook\"",
@@ -11514,7 +11514,7 @@
             "kind": "assertion",
             "command": "native:goose_wire/capture_test.goose",
             "path": "goose_wire/capture_test.goose",
-            "sha256": "ad32c3bb68c29c66b09873026b9e6862816b632781baebdb1ca0aa06516291c5",
+            "sha256": "926c4ceba1fcbf85a43139569d13590d5e46617d9b9a33206c249bcf67444b84",
             "anchors": [
               {
                 "text": "assert(result.value.entries.len == 2);",
@@ -11539,32 +11539,32 @@
               {
                 "text": "assert(encoder.output == \"{\\\"z\\\":[true,null,1.25],\\\"\\\":{\\\"a\\\":7}}\");",
                 "occurrences": 1,
-                "line": 76
+                "line": 77
               },
               {
                 "text": "assert(outputws.accounting.model_tokens == 0);",
                 "occurrences": 3,
-                "line": 77
+                "line": 78
               },
               {
                 "text": "assert(ignored.accounting.result_bytes == 0 && ignored.accounting.retained_tokens == 0);",
                 "occurrences": 1,
-                "line": 117
+                "line": 119
               },
               {
                 "text": "Error failed => assert(failed.error.category == goose_wire_error::Category.LimitExceeded)",
                 "occurrences": 1,
-                "line": 112
+                "line": 114
               },
               {
                 "text": "assert(collisionws.error.category == goose_wire_error::Category.DuplicateField);",
                 "occurrences": 1,
-                "line": 82
+                "line": 84
               },
               {
                 "text": "assert(collisionws.error.path[0].excerpt == \"z\");",
                 "occurrences": 1,
-                "line": 84
+                "line": 86
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -11850,7 +11850,7 @@
             "kind": "assertion",
             "command": "native:goose_wire/capture_test.goose",
             "path": "goose_wire/capture_test.goose",
-            "sha256": "ad32c3bb68c29c66b09873026b9e6862816b632781baebdb1ca0aa06516291c5",
+            "sha256": "926c4ceba1fcbf85a43139569d13590d5e46617d9b9a33206c249bcf67444b84",
             "anchors": [
               {
                 "text": "assert(result.value.entries.len == 2);",
@@ -11875,32 +11875,32 @@
               {
                 "text": "assert(encoder.output == \"{\\\"z\\\":[true,null,1.25],\\\"\\\":{\\\"a\\\":7}}\");",
                 "occurrences": 1,
-                "line": 76
+                "line": 77
               },
               {
                 "text": "assert(outputws.accounting.model_tokens == 0);",
                 "occurrences": 3,
-                "line": 77
+                "line": 78
               },
               {
                 "text": "assert(ignored.accounting.result_bytes == 0 && ignored.accounting.retained_tokens == 0);",
                 "occurrences": 1,
-                "line": 117
+                "line": 119
               },
               {
                 "text": "Error failed => assert(failed.error.category == goose_wire_error::Category.LimitExceeded)",
                 "occurrences": 1,
-                "line": 112
+                "line": 114
               },
               {
                 "text": "assert(collisionws.error.category == goose_wire_error::Category.DuplicateField);",
                 "occurrences": 1,
-                "line": 82
+                "line": 84
               },
               {
                 "text": "assert(collisionws.error.path[0].excerpt == \"z\");",
                 "occurrences": 1,
-                "line": 84
+                "line": 86
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -13783,7 +13783,7 @@
             "sources": [
               {
                 "path": "derive/enums.goose",
-                "sha256": "88734647f4dd687bc32b220fcb388da6cb5f161bb55bc943bc96c100e7501c75",
+                "sha256": "f1e2200998fb43d43eb0fd6720d1f5b976883f75e9defea342d15d0b2884f258",
                 "function": "goose_wire_derive_enums::candidate_trial / reader / helpers",
                 "lines": [
                   548,
@@ -16646,82 +16646,82 @@
             "kind": "assertion",
             "command": "schema-validator",
             "path": "tests/schema_validate.py",
-            "sha256": "28fbfd920c976b885ec6245016a7721418b05f334444d65836e32348cd8cb7f6",
+            "sha256": "de04acf5de144fae1566d593812bc750e268dc90e89de1eac8f933d7e2459170",
             "anchors": [
               {
                 "text": "Draft202012Validator.check_schema(case[\"schema\"])",
                 "occurrences": 1,
-                "line": 67
+                "line": 66
               },
               {
                 "text": "observed = validator.is_valid(test[\"data\"])",
                 "occurrences": 1,
-                "line": 70
+                "line": 69
               },
               {
                 "text": "if observed != test[\"valid\"]:",
                 "occurrences": 1,
-                "line": 71
+                "line": 70
               },
               {
                 "text": "raise AssertionError(",
                 "occurrences": 22,
-                "line": 72
+                "line": 71
               },
               {
                 "text": "if total == 0:",
                 "occurrences": 1,
-                "line": 77
+                "line": 76
               },
               {
                 "text": "raise AssertionError(\"no independent-validator corpus cases ran\")",
                 "occurrences": 1,
-                "line": 78
+                "line": 77
               },
               {
                 "text": "Draft202012Validator.check_schema(schema)",
                 "occurrences": 1,
-                "line": 111
+                "line": 110
               },
               {
                 "text": "if schema[\"$schema\"] != \"https://json-schema.org/draft/2020-12/schema\":",
                 "occurrences": 1,
-                "line": 112
+                "line": 111
               },
               {
                 "text": "raise AssertionError(f\"wrong dialect in {name}\")",
                 "occurrences": 1,
-                "line": 113
+                "line": 112
               },
               {
                 "text": "for label, accepted in ((\"valid\", True), (\"invalid\", False)):",
                 "occurrences": 1,
-                "line": 171
+                "line": 170
               },
               {
                 "text": "for instance in record[label]:",
                 "occurrences": 1,
-                "line": 172
+                "line": 171
               },
               {
                 "text": "if validator.is_valid(instance) != accepted:",
                 "occurrences": 1,
-                "line": 173
+                "line": 172
               },
               {
                 "text": "raise AssertionError(f\"{name}/{label}: {instance!r}: {errors}\")",
                 "occurrences": 1,
-                "line": 175
+                "line": 174
               },
               {
                 "text": "if names != expected:",
                 "occurrences": 1,
-                "line": 177
+                "line": 176
               },
               {
                 "text": "raise AssertionError(f\"fixture set differs: missing={expected - names}, extra={names - expected}\")",
                 "occurrences": 1,
-                "line": 178
+                "line": 177
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -16970,67 +16970,67 @@
             "kind": "assertion",
             "command": "native:tests/failure_injection.goose",
             "path": "tests/failure_injection.goose",
-            "sha256": "5460f91f1c4ce7eed1fbed50937ec562f9dfe39da52a67bdae778ad2f849ee14",
+            "sha256": "e904e8b6bccc2fb1330026384a1250181862137ffa49683ae9e393e20bbf8e3b",
             "anchors": [
               {
                 "text": "assert(F(ws));",
                 "occurrences": 2,
-                "line": 328
+                "line": 329
               },
               {
                 "text": "assert(count > 0 && count < 1000000 && !ws.test_failure_plan.fired);",
                 "occurrences": 1,
-                "line": 330
+                "line": 331
               },
               {
                 "text": "for ordinal in count as i64 {",
                 "occurrences": 1,
-                "line": 331
+                "line": 332
               },
               {
                 "text": "assert(goose_wire_workspace::configure_test_failure(ws, goose_wire_model::TestFailureMode.FailAt, ordinal as u64 + 1));",
                 "occurrences": 1,
-                "line": 334
+                "line": 335
               },
               {
                 "text": "assert(!F(ws));",
                 "occurrences": 1,
-                "line": 335
+                "line": 336
               },
               {
                 "text": "assert(ws.test_failure_plan.fired && ws.test_failure_plan.admissions == ordinal as u64 + 1);",
                 "occurrences": 1,
-                "line": 336
+                "line": 337
               },
               {
                 "text": "assert(ws.state == goose_wire_model::State.Failed && ws.error.category == goose_wire_error::Category.LimitExceeded);",
                 "occurrences": 1,
-                "line": 337
+                "line": 338
               },
               {
                 "text": "assert(ws.error.offset == ws.test_failure_plan.last_offset && ws.error.detail == \"injected library admission failure\");",
                 "occurrences": 1,
-                "line": 339
+                "line": 340
               },
               {
                 "text": "assert(ws.error.path == first.path && ws.accounting == accounting);",
                 "occurrences": 1,
-                "line": 344
+                "line": 345
               },
               {
                 "text": "assert(F(ws) && ws.test_failure_plan.admissions == count);",
                 "occurrences": 1,
-                "line": 348
+                "line": 349
               },
               {
                 "text": "assert(ws.test_failure_plan.admissions == 0 && !ws.test_failure_plan.fired);",
                 "occurrences": 1,
-                "line": 352
+                "line": 353
               },
               {
                 "text": "assert(ws.accounting.retained_tokens == 0 && ws.accounting.scratch_bytes == 0);",
                 "occurrences": 1,
-                "line": 369
+                "line": 370
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -17039,7 +17039,7 @@
             "kind": "assertion",
             "command": "native:tests/failure_injection.goose",
             "path": "tests/failure_injection.goose",
-            "sha256": "5460f91f1c4ce7eed1fbed50937ec562f9dfe39da52a67bdae778ad2f849ee14",
+            "sha256": "e904e8b6bccc2fb1330026384a1250181862137ffa49683ae9e393e20bbf8e3b",
             "anchors": [
               {
                 "text": "assert(ws.accounting.result_bytes == owner.billed_bytes);",
@@ -17089,112 +17089,112 @@
               {
                 "text": "assert(output == (if ok { \"prefix:\\xA2\\x61a\\x02\\x61z\\x01\" } else { \"prefix:\" }));",
                 "occurrences": 2,
-                "line": 174
+                "line": 175
               },
               {
                 "text": "assert(output == (if ok { \"prefix:\\x02\\x03Ada\\x01z\" } else { \"prefix:\" }));",
                 "occurrences": 1,
-                "line": 219
+                "line": 220
               },
               {
                 "text": "fn main() {",
                 "occurrences": 1,
-                "line": 453
+                "line": 454
               },
               {
                 "text": "enumerate(\"workspace.central\", central_boundaries);",
                 "occurrences": 1,
-                "line": 455
+                "line": 456
               },
               {
                 "text": "enumerate(\"workspace.scratch_fragments\", scratch_fragments);",
                 "occurrences": 1,
-                "line": 456
+                "line": 457
               },
               {
                 "text": "enumerate(\"json.chunked\", parse_json);",
                 "occurrences": 1,
-                "line": 457
+                "line": 458
               },
               {
                 "text": "enumerate(\"cbor.document\", parse_cbor);",
                 "occurrences": 1,
-                "line": 458
+                "line": 459
               },
               {
                 "text": "enumerate(\"messagepack.document\", parse_msgpack);",
                 "occurrences": 1,
-                "line": 459
+                "line": 460
               },
               {
                 "text": "enumerate(\"postcard.document\", parse_postcard);",
                 "occurrences": 1,
-                "line": 460
+                "line": 461
               },
               {
                 "text": "enumerate(\"raw.validation\", validate_raw);",
                 "occurrences": 1,
-                "line": 461
+                "line": 462
               },
               {
                 "text": "enumerate(\"raw.canonical.atomic_append\", canonical_raw);",
                 "occurrences": 1,
-                "line": 462
+                "line": 463
               },
               {
                 "text": "enumerate(\"cbor.canonical.atomic_append\", canonical_cbor);",
                 "occurrences": 1,
-                "line": 463
+                "line": 464
               },
               {
                 "text": "enumerate(\"cbor.projected.atomic_append\", projected_cbor);",
                 "occurrences": 1,
-                "line": 464
+                "line": 465
               },
               {
                 "text": "enumerate(\"messagepack.atomic_append\", append_msgpack);",
                 "occurrences": 1,
-                "line": 465
+                "line": 466
               },
               {
                 "text": "enumerate(\"postcard.atomic_append\", append_postcard);",
                 "occurrences": 1,
-                "line": 466
+                "line": 467
               },
               {
                 "text": "enumerate(\"value.materialize\", materialize);",
                 "occurrences": 1,
-                "line": 467
+                "line": 468
               },
               {
                 "text": "enumerate(\"borrow.input\", borrow_input);",
                 "occurrences": 1,
-                "line": 468
+                "line": 469
               },
               {
                 "text": "enumerate(\"borrow.retained\", borrow_retained);",
                 "occurrences": 1,
-                "line": 469
+                "line": 470
               },
               {
                 "text": "enumerate(\"json.output.resume\", output_json);",
                 "occurrences": 1,
-                "line": 470
+                "line": 471
               },
               {
                 "text": "enumerate(\"cbor.output.resume\", output_cbor);",
                 "occurrences": 1,
-                "line": 471
+                "line": 472
               },
               {
                 "text": "enumerate(\"messagepack.output.resume\", output_msgpack);",
                 "occurrences": 1,
-                "line": 472
+                "line": 473
               },
               {
                 "text": "enumerate(\"postcard.output.resume\", output_postcard);",
                 "occurrences": 1,
-                "line": 473
+                "line": 474
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -17432,57 +17432,57 @@
             "kind": "assertion",
             "command": "native:tests/failure_injection.goose",
             "path": "tests/failure_injection.goose",
-            "sha256": "5460f91f1c4ce7eed1fbed50937ec562f9dfe39da52a67bdae778ad2f849ee14",
+            "sha256": "e904e8b6bccc2fb1330026384a1250181862137ffa49683ae9e393e20bbf8e3b",
             "anchors": [
               {
                 "text": "for prefix in expected.len + 1 {",
                 "occurrences": 1,
-                "line": 401
+                "line": 402
               },
               {
                 "text": "assert(status == goose_wire_stream::DrainStatus.Error && ws.error.category == goose_wire_error::Category.IO);",
                 "occurrences": 1,
-                "line": 411
+                "line": 412
               },
               {
                 "text": "assert(progress.bytes_written == prefix as u64 && sink.bytes == expected[..prefix]);",
                 "occurrences": 1,
-                "line": 412
+                "line": 413
               },
               {
                 "text": "assert(goose_wire_stream::checkpoint(progress, encoder, ws, lease, short_sink) == goose_wire_stream::DrainStatus.Error);",
                 "occurrences": 1,
-                "line": 414
+                "line": 415
               },
               {
                 "text": "assert(sink.calls == calls && progress.bytes_written == prefix as u64);",
                 "occurrences": 1,
-                "line": 415
+                "line": 416
               },
               {
                 "text": "assert(output(encoder, ws, expected));",
                 "occurrences": 2,
-                "line": 418
+                "line": 419
               },
               {
                 "text": "sink_errors(json, \"[\\\"Ada\\\",true]\");",
                 "occurrences": 1,
-                "line": 478
+                "line": 479
               },
               {
                 "text": "sink_errors(cbor, \"\\x82\\x63Ada\\xF5\");",
                 "occurrences": 1,
-                "line": 479
+                "line": 480
               },
               {
                 "text": "sink_errors(msgpack, \"\\x92\\xA3Ada\\xC3\");",
                 "occurrences": 1,
-                "line": 480
+                "line": 481
               },
               {
                 "text": "sink_errors(postcard, \"\\x02\\x03Ada\\x01\");",
                 "occurrences": 1,
-                "line": 481
+                "line": 482
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -17861,52 +17861,52 @@
             "kind": "assertion",
             "command": "native:tests/failure_injection.goose",
             "path": "tests/failure_injection.goose",
-            "sha256": "5460f91f1c4ce7eed1fbed50937ec562f9dfe39da52a67bdae778ad2f849ee14",
+            "sha256": "e904e8b6bccc2fb1330026384a1250181862137ffa49683ae9e393e20bbf8e3b",
             "anchors": [
               {
                 "text": "assert(goose_wire_stream::checkpoint(progress, encoder, ws, lease, short_sink) == goose_wire_stream::DrainStatus.NeedOutput);",
                 "occurrences": 1,
-                "line": 427
+                "line": 428
               },
               {
                 "text": "assert(progress.bytes_written == 0 && sink.bytes.len == 0);",
                 "occurrences": 1,
-                "line": 428
+                "line": 429
               },
               {
                 "text": "assert(!goose_wire_stream::cancel(progress, ws) && ws.error.category == goose_wire_error::Category.Cancelled);",
                 "occurrences": 1,
-                "line": 429
+                "line": 430
               },
               {
                 "text": "assert(goose_wire_stream::reset(progress, ws) && goose_wire_workspace::reset(ws));",
                 "occurrences": 2,
-                "line": 417
+                "line": 418
               },
               {
                 "text": "assert(output(encoder, ws, expected));",
                 "occurrences": 2,
-                "line": 418
+                "line": 419
               },
               {
                 "text": "cancel_then_reuse(json, \"[\\\"Ada\\\",true]\");",
                 "occurrences": 1,
-                "line": 482
+                "line": 483
               },
               {
                 "text": "cancel_then_reuse(cbor, \"\\x82\\x63Ada\\xF5\");",
                 "occurrences": 1,
-                "line": 483
+                "line": 484
               },
               {
                 "text": "cancel_then_reuse(msgpack, \"\\x92\\xA3Ada\\xC3\");",
                 "occurrences": 1,
-                "line": 484
+                "line": 485
               },
               {
                 "text": "cancel_then_reuse(postcard, \"\\x02\\x03Ada\\x01\");",
                 "occurrences": 1,
-                "line": 485
+                "line": 486
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -17969,7 +17969,7 @@
             "kind": "assertion",
             "command": "integration:derive/cancellation_contracts/integration.sh",
             "path": "tests/cancellation_contracts.goose",
-            "sha256": "652e1ece1dc9045a5c66c8687c128bf20ea22bb08387cddebe9d3d5d16735ade",
+            "sha256": "de05572ed667d7aed16b67084545f76602dd5940b135baf1c1dde9b54bd642be",
             "anchors": [
               {
                 "text": "assert(probe_ordinals == observed.cancellation_probes);",
@@ -18053,67 +18053,67 @@
             "kind": "assertion",
             "command": "native:tests/failure_injection.goose",
             "path": "tests/failure_injection.goose",
-            "sha256": "5460f91f1c4ce7eed1fbed50937ec562f9dfe39da52a67bdae778ad2f849ee14",
+            "sha256": "e904e8b6bccc2fb1330026384a1250181862137ffa49683ae9e393e20bbf8e3b",
             "anchors": [
               {
                 "text": "assert(F(ws));",
                 "occurrences": 2,
-                "line": 328
+                "line": 329
               },
               {
                 "text": "assert(count > 0 && count < 1000000 && !ws.test_failure_plan.fired);",
                 "occurrences": 1,
-                "line": 330
+                "line": 331
               },
               {
                 "text": "for ordinal in count as i64 {",
                 "occurrences": 1,
-                "line": 331
+                "line": 332
               },
               {
                 "text": "assert(goose_wire_workspace::configure_test_failure(ws, goose_wire_model::TestFailureMode.FailAt, ordinal as u64 + 1));",
                 "occurrences": 1,
-                "line": 334
+                "line": 335
               },
               {
                 "text": "assert(!F(ws));",
                 "occurrences": 1,
-                "line": 335
+                "line": 336
               },
               {
                 "text": "assert(ws.test_failure_plan.fired && ws.test_failure_plan.admissions == ordinal as u64 + 1);",
                 "occurrences": 1,
-                "line": 336
+                "line": 337
               },
               {
                 "text": "assert(ws.state == goose_wire_model::State.Failed && ws.error.category == goose_wire_error::Category.LimitExceeded);",
                 "occurrences": 1,
-                "line": 337
+                "line": 338
               },
               {
                 "text": "assert(ws.error.offset == ws.test_failure_plan.last_offset && ws.error.detail == \"injected library admission failure\");",
                 "occurrences": 1,
-                "line": 339
+                "line": 340
               },
               {
                 "text": "assert(ws.error.path == first.path && ws.accounting == accounting);",
                 "occurrences": 1,
-                "line": 344
+                "line": 345
               },
               {
                 "text": "assert(F(ws) && ws.test_failure_plan.admissions == count);",
                 "occurrences": 1,
-                "line": 348
+                "line": 349
               },
               {
                 "text": "assert(ws.test_failure_plan.admissions == 0 && !ws.test_failure_plan.fired);",
                 "occurrences": 1,
-                "line": 352
+                "line": 353
               },
               {
                 "text": "assert(ws.accounting.retained_tokens == 0 && ws.accounting.scratch_bytes == 0);",
                 "occurrences": 1,
-                "line": 369
+                "line": 370
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -18601,7 +18601,7 @@
             "kind": "assertion",
             "command": "conformance:ownership",
             "path": "compiler-conformance/ownership_test.py",
-            "sha256": "4df338a187cc44d86653652e7616d9aff1f264df9a61e5fdb4e3a6908754a493",
+            "sha256": "9318dc6fd3e56f3e0445576a51695afc8dfd2a3460c9317d409248bdb44480f5",
             "anchors": [
               {
                 "text": "(\"positive.goose\", True, []),",
@@ -18611,37 +18611,37 @@
               {
                 "text": "(\"scratch_escape.goose\", False, [r\"returning a reference rooted in scratch\", r\"dies with this function\"]),",
                 "occurrences": 1,
-                "line": 25
+                "line": 49
               },
               {
                 "text": "(\"root_return.goose\", False, [r\"root struct.*Owner\", r\"local or global|returned|return a reference\"]),",
                 "occurrences": 1,
-                "line": 50
+                "line": 74
               },
               {
                 "text": "(\"root_field.goose\", False, [r\"root struct.*Owner|root.*field\", r\"local|field|contain\"]),",
                 "occurrences": 1,
-                "line": 51
+                "line": 75
               },
               {
                 "text": "passed = (result.returncode == 0) == accepted",
                 "occurrences": 1,
-                "line": 68
+                "line": 92
               },
               {
                 "text": "passed = passed and re.search(expression, result.stderr, flags=re.IGNORECASE) is not None",
                 "occurrences": 1,
-                "line": 70
+                "line": 94
               },
               {
                 "text": "if not report[\"passed\"]:",
                 "occurrences": 1,
-                "line": 84
+                "line": 108
               },
               {
                 "text": "raise SystemExit(\"ownership compiler conformance failed\")",
                 "occurrences": 1,
-                "line": 85
+                "line": 109
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -18650,12 +18650,12 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert message in result.stderr, (command, message, result.stderr)",
                 "occurrences": 1,
-                "line": 154
+                "line": 158
               }
             ],
             "execution_reason": "This command invokes the supplied current compiler, asserts exported graph structure and helper typechecking, and separately requires exact intended failure diagnostics with empty partial stdout."
@@ -18664,27 +18664,27 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -18700,27 +18700,27 @@
             "kind": "assertion",
             "command": "conformance:ownership",
             "path": "compiler-conformance/ownership_test.py",
-            "sha256": "4df338a187cc44d86653652e7616d9aff1f264df9a61e5fdb4e3a6908754a493",
+            "sha256": "9318dc6fd3e56f3e0445576a51695afc8dfd2a3460c9317d409248bdb44480f5",
             "anchors": [
               {
                 "text": "(\"../suspension/source_positive.goose\", True, []),",
                 "occurrences": 1,
-                "line": 52
+                "line": 76
               },
               {
                 "text": "r\"no matching overload for call to .*resume\", r\"argument 3: cannot pass\",",
                 "occurrences": 1,
-                "line": 57
+                "line": 81
               },
               {
                 "text": "r\"cannot assign through this path\", r\"const.*read-only\",",
                 "occurrences": 1,
-                "line": 60
+                "line": 84
               },
               {
                 "text": "passed = passed and re.search(expression, result.stderr, flags=re.IGNORECASE) is not None",
                 "occurrences": 1,
-                "line": 70
+                "line": 94
               }
             ],
             "execution_reason": "Each actual source fixture invokes the supplied compiler check command; both expected acceptance and every targeted diagnostic regex must match. A generic failure is insufficient."
@@ -18729,7 +18729,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "(\"Shift\", [(0, 0), (1, 0)]),\n            (\"Cascade\", [(0, 0, 0), (1, 1, 0), (2, 1, 0)]),\n            (\"Reset\", [(0,), (1,)]),",
@@ -18774,32 +18774,32 @@
               {
                 "text": "(\"Rotate<u8, u16>\", \"advance\", \"Rotate<u16[], u8>\"),\n            (\"Hidden<u8>\", \"wrapped\", \"Hidden<u8[]>\"),\n            (\"Indirect<u8>\", \"wrapped\", \"Indirect<u8[]>\"),",
                 "occurrences": 1,
-                "line": 156
+                "line": 160
               },
               {
                 "text": "result = run(\"describe-types\", \"expanding.goose\", \"--offline\", \"--type\",\n                         f\"expanding::{root}\", success=False)",
                 "occurrences": 1,
-                "line": 160
+                "line": 164
               },
               {
                 "text": "assert result.returncode > 0 and not result.stdout",
                 "occurrences": 1,
-                "line": 162
+                "line": 166
               },
               {
                 "text": "assert \"expanding generic type graph\" in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 163
+                "line": 167
               },
               {
                 "text": "assert root in result.stderr and next_type in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 164
+                "line": 168
               },
               {
                 "text": "assert f\"originating field {field} at expanding.goose:\" in result.stderr, result.stderr",
                 "occurrences": 1,
-                "line": 165
+                "line": 169
               }
             ],
             "execution_reason": "The compiler consumer distinguishes stabilizing substitutions from cyclic constructor growth, requiring a positive error exit, empty output and field-specific generic diagnostics on the latter."
@@ -18808,42 +18808,42 @@
             "kind": "assertion",
             "command": "integration:derive/backend_integration.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == expected), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 155
+                "line": 146
               },
               {
                 "text": "check(external_count::Choice.Idle, 1);",
                 "occurrences": 1,
-                "line": 158
+                "line": 149
               },
               {
                 "text": "check(external_count::Choice.Number { 7 }, 2);",
                 "occurrences": 1,
-                "line": 159
+                "line": 150
               },
               {
                 "text": "check(external_count::Choice.Pair { 3, 5 }, 3);",
                 "occurrences": 1,
-                "line": 160
+                "line": 151
               },
               {
                 "text": "\"$compiler\" \"$work/choice.goose\"",
                 "occurrences": 1,
-                "line": 163
+                "line": 154
               },
               {
                 "text": "if generate \"$work/missing.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 166
+                "line": 157
               },
               {
                 "text": "grep -q 'outside the backend capability set' \"$work/rejected.log\"",
                 "occurrences": 1,
-                "line": 170
+                "line": 161
               }
             ],
             "execution_reason": "A generated, compiled minimal variant backend must run; omission of each required operation must diagnose the missing capability."
@@ -21031,7 +21031,7 @@
             "kind": "assertion",
             "command": "conformance:describe_types",
             "path": "compiler-conformance/describe_types_test.py",
-            "sha256": "419a33e12327413943995cef43db1cf69cac77601b2850c5e6f2b98ce3d977b0",
+            "sha256": "f7245cedc1c087d239d853ab119a99b4350f4d20137a802c648b708d41581a11",
             "anchors": [
               {
                 "text": "assert len(graph[\"compiler_commit\"]) == 40",
@@ -21975,142 +21975,142 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match failure { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"count backend ignored an injected failure\") }",
                 "occurrences": 1,
-                "line": 41
+                "line": 43
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
+                "occurrences": 1,
+                "line": 62
+              },
+              {
+                "text": "$backend.dependencies == [.dependencies[] | select(.kind == \"source\" or .kind == \"build_configuration\") | {module, digest}] and",
+                "occurrences": 1,
+                "line": 63
+              },
+              {
+                "text": "$backend.input_linkage == [\"input_digest\", \"generator_source_revision\", \"export_digest\", \"policy_digest\"] and",
                 "occurrences": 1,
                 "line": 66
               },
               {
-                "text": "assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]",
+                "text": "all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test(\"^[0-9a-f]{64}$\"))",
                 "occurrences": 1,
-                "line": 67
-              },
-              {
-                "text": "assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']",
-                "occurrences": 1,
-                "line": 70
-              },
-              {
-                "text": "assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))",
-                "occurrences": 1,
-                "line": 72
+                "line": 68
               },
               {
                 "text": "'.backends[0].ownership.completion = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 87
+                "line": 83
               },
               {
                 "text": "'.backends[0].ownership.transient = \"retained\"' \\",
                 "occurrences": 1,
-                "line": 88
+                "line": 84
               },
               {
                 "text": "'.backends[0].ownership.owner = \"unknown\"' \\",
                 "occurrences": 1,
-                "line": 89
+                "line": 85
               },
               {
                 "text": "'.backends[0].chunks = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 90
+                "line": 86
               },
               {
                 "text": "'.backends[0].chunks = \"owned-bytes\"' \\",
                 "occurrences": 1,
-                "line": 91
+                "line": 87
               },
               {
                 "text": "'.backends[0].canonical = true' \\",
                 "occurrences": 1,
-                "line": 92
+                "line": 88
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[]}' \\",
                 "occurrences": 1,
-                "line": 93
+                "line": 89
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[{callable:\"external_count::missing\",module:\"models.goose\",digest:\"0000000000000000\"}]}' \\",
                 "occurrences": 1,
-                "line": 94
+                "line": 90
               },
               {
                 "text": "'.backends[0].selection.types = [\"external_count::Unsupported\"]' \\",
                 "occurrences": 1,
-                "line": 95
+                "line": 91
               },
               {
                 "text": "'.backends[0].selection.format = \"json\"' \\",
                 "occurrences": 1,
-                "line": 96
+                "line": 92
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "'.backends[0].selection.profile = \"canonical-v9\"' \\",
                 "occurrences": 1,
-                "line": 98
+                "line": 94
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               },
               {
                 "text": "generate \"$work/canonical.json\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 126
               },
               {
                 "text": "jq -e '.external_backends[0].canonical.fixtures[0].callable == \"external_count::canonical_fixture\"' \"$work/manifest.json\" > /dev/null",
                 "occurrences": 1,
-                "line": 136
+                "line": 127
               },
               {
                 "text": "\"$compiler\" \"$work/check.goose\"",
                 "occurrences": 2,
-                "line": 55
+                "line": 57
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -22133,57 +22133,57 @@
             "kind": "assertion",
             "command": "integration:derive/backend_integration.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": ".types[\"external_count::Choice\"] = {derive:[\"serialize\"],variants:{Number:{shape:\"newtype\"},Pair:{shape:\"tuple\"},Masked:{skip_serializing:true}}} |\n    .backends[0].selection.types = [\"external_count::Choice\"] |\n    .backends[0].capabilities.model = [7,27,28,29]' \"$work/goose_wire.json\" > \"$work/choice.json\"",
                 "occurrences": 1,
-                "line": 141
+                "line": 132
               },
               {
                 "text": "match result { Value count => assert(count.events == expected), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 155
+                "line": 146
               },
               {
                 "text": "check(external_count::Choice.Idle, 1);",
                 "occurrences": 1,
-                "line": 158
+                "line": 149
               },
               {
                 "text": "check(external_count::Choice.Number { 7 }, 2);",
                 "occurrences": 1,
-                "line": 159
+                "line": 150
               },
               {
                 "text": "check(external_count::Choice.Pair { 3, 5 }, 3);",
                 "occurrences": 1,
-                "line": 160
+                "line": 151
               },
               {
                 "text": "\"$compiler\" \"$work/choice.goose\"",
                 "occurrences": 1,
-                "line": 163
+                "line": 154
               },
               {
                 "text": "for missing in 27 28 29; do",
                 "occurrences": 1,
-                "line": 164
+                "line": 155
               },
               {
                 "text": "jq --argjson missing \"$missing\" '.backends[0].capabilities.model |= (. - [$missing] + [15,30])' \"$work/choice.json\" > \"$work/missing.json\"",
                 "occurrences": 1,
-                "line": 165
+                "line": 156
               },
               {
                 "text": "if generate \"$work/missing.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 166
+                "line": 157
               },
               {
                 "text": "grep -q 'outside the backend capability set' \"$work/rejected.log\"",
                 "occurrences": 1,
-                "line": 170
+                "line": 161
               }
             ],
             "execution_reason": "The external backend consumer counts unit, newtype and tuple events with only the requested capabilities. Removing each required variant operation must fail for the capability diagnostic even with text and struct-variant support."
@@ -22585,22 +22585,22 @@
             "kind": "assertion",
             "command": "validation-manifest",
             "path": "tools/provenance.py",
-            "sha256": "f82335a3368ae9378b198f01ae80a5e0f0b4f59d66fcae0eb74bbc81c6d336cb",
+            "sha256": "4750fb51ab52b034bab5130095576cc10ad93240013a50c7d00412052ea94452",
             "anchors": [
               {
                 "text": "if sha256(required(record[\"path\"])) != record[\"sha256\"]:",
                 "occurrences": 3,
-                "line": 486
+                "line": 489
               },
               {
                 "text": "required_ids = {\"rust-interop\", \"generated-interop\", \"fxamacker\", \"fuzz-consumer\", \"fuzz-guided\", \"fuzz-sanitizer\", \"build-conformance\"}",
                 "occurrences": 1,
-                "line": 538
+                "line": 541
               },
               {
                 "text": "\"exact_vectors\": golden_metadata(),",
                 "occurrences": 2,
-                "line": 465
+                "line": 468
               }
             ],
             "execution_reason": "The terminal command consumes actual prior command records, rejects any artifact/hash mismatch or failed/missing command and joins source-identity/report/reference metadata; it is not a self-referential acceptance-row approval."
@@ -22654,7 +22654,7 @@
             "kind": "assertion",
             "command": "conformance:ownership",
             "path": "compiler-conformance/ownership_test.py",
-            "sha256": "4df338a187cc44d86653652e7616d9aff1f264df9a61e5fdb4e3a6908754a493",
+            "sha256": "9318dc6fd3e56f3e0445576a51695afc8dfd2a3460c9317d409248bdb44480f5",
             "anchors": [
               {
                 "text": "(\"positive.goose\", True, []),",
@@ -22664,72 +22664,72 @@
               {
                 "text": "(\"scratch_escape.goose\", False, [r\"returning a reference rooted in scratch\", r\"dies with this function\"]),",
                 "occurrences": 1,
-                "line": 25
+                "line": 49
               },
               {
                 "text": "(\"root_return.goose\", False, [r\"root struct.*Owner\", r\"local or global|returned|return a reference\"]),",
                 "occurrences": 1,
-                "line": 50
+                "line": 74
               },
               {
                 "text": "(\"root_field.goose\", False, [r\"root struct.*Owner|root.*field\", r\"local|field|contain\"]),",
                 "occurrences": 1,
-                "line": 51
+                "line": 75
               },
               {
                 "text": "passed = (result.returncode == 0) == accepted",
                 "occurrences": 1,
-                "line": 68
+                "line": 92
               },
               {
                 "text": "passed = passed and re.search(expression, result.stderr, flags=re.IGNORECASE) is not None",
                 "occurrences": 1,
-                "line": 70
+                "line": 94
               },
               {
                 "text": "records.append({\"fixture\": filename, \"source_sha256\": hashlib.sha256(source.read_bytes()).hexdigest(),",
                 "occurrences": 1,
-                "line": 71
+                "line": 95
               },
               {
                 "text": "\"expected_acceptance\": accepted, \"expected_diagnostics\": expected_diagnostics,",
                 "occurrences": 1,
-                "line": 72
+                "line": 96
               },
               {
                 "text": "\"command\": command, \"returncode\": result.returncode,",
                 "occurrences": 1,
-                "line": 73
+                "line": 97
               },
               {
                 "text": "\"stdout\": result.stdout, \"stderr\": result.stderr, \"passed\": passed})",
                 "occurrences": 1,
-                "line": 74
+                "line": 98
               },
               {
                 "text": "report = {\"compiler_sha256\": hashlib.sha256(compiler.read_bytes()).hexdigest(),",
                 "occurrences": 1,
-                "line": 76
+                "line": 100
               },
               {
                 "text": "\"passed\": all(item[\"passed\"] for item in records), \"fixtures\": records}",
                 "occurrences": 1,
-                "line": 78
+                "line": 102
               },
               {
                 "text": "args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + \"\\n\")",
                 "occurrences": 1,
-                "line": 80
+                "line": 104
               },
               {
                 "text": "if not report[\"passed\"]:",
                 "occurrences": 1,
-                "line": 84
+                "line": 108
               },
               {
                 "text": "raise SystemExit(\"ownership compiler conformance failed\")",
                 "occurrences": 1,
-                "line": 85
+                "line": 109
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -23490,142 +23490,142 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match failure { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"count backend ignored an injected failure\") }",
                 "occurrences": 1,
-                "line": 41
+                "line": 43
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
+                "occurrences": 1,
+                "line": 62
+              },
+              {
+                "text": "$backend.dependencies == [.dependencies[] | select(.kind == \"source\" or .kind == \"build_configuration\") | {module, digest}] and",
+                "occurrences": 1,
+                "line": 63
+              },
+              {
+                "text": "$backend.input_linkage == [\"input_digest\", \"generator_source_revision\", \"export_digest\", \"policy_digest\"] and",
                 "occurrences": 1,
                 "line": 66
               },
               {
-                "text": "assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]",
+                "text": "all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test(\"^[0-9a-f]{64}$\"))",
                 "occurrences": 1,
-                "line": 67
-              },
-              {
-                "text": "assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']",
-                "occurrences": 1,
-                "line": 70
-              },
-              {
-                "text": "assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))",
-                "occurrences": 1,
-                "line": 72
+                "line": 68
               },
               {
                 "text": "'.backends[0].ownership.completion = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 87
+                "line": 83
               },
               {
                 "text": "'.backends[0].ownership.transient = \"retained\"' \\",
                 "occurrences": 1,
-                "line": 88
+                "line": 84
               },
               {
                 "text": "'.backends[0].ownership.owner = \"unknown\"' \\",
                 "occurrences": 1,
-                "line": 89
+                "line": 85
               },
               {
                 "text": "'.backends[0].chunks = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 90
+                "line": 86
               },
               {
                 "text": "'.backends[0].chunks = \"owned-bytes\"' \\",
                 "occurrences": 1,
-                "line": 91
+                "line": 87
               },
               {
                 "text": "'.backends[0].canonical = true' \\",
                 "occurrences": 1,
-                "line": 92
+                "line": 88
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[]}' \\",
                 "occurrences": 1,
-                "line": 93
+                "line": 89
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[{callable:\"external_count::missing\",module:\"models.goose\",digest:\"0000000000000000\"}]}' \\",
                 "occurrences": 1,
-                "line": 94
+                "line": 90
               },
               {
                 "text": "'.backends[0].selection.types = [\"external_count::Unsupported\"]' \\",
                 "occurrences": 1,
-                "line": 95
+                "line": 91
               },
               {
                 "text": "'.backends[0].selection.format = \"json\"' \\",
                 "occurrences": 1,
-                "line": 96
+                "line": 92
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "'.backends[0].selection.profile = \"canonical-v9\"' \\",
                 "occurrences": 1,
-                "line": 98
+                "line": 94
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               },
               {
                 "text": "generate \"$work/canonical.json\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 126
               },
               {
                 "text": "jq -e '.external_backends[0].canonical.fixtures[0].callable == \"external_count::canonical_fixture\"' \"$work/manifest.json\" > /dev/null",
                 "occurrences": 1,
-                "line": 136
+                "line": 127
               },
               {
                 "text": "\"$compiler\" \"$work/check.goose\"",
                 "occurrences": 2,
-                "line": 55
+                "line": 57
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -23634,37 +23634,37 @@
             "kind": "assertion",
             "command": "integration:derive/resume_examples/integration.sh",
             "path": "derive/resume_examples/check.goose.in",
-            "sha256": "7f9624254f4b19c33b3f34a0724c60092676b3456abdbd03563b361670a3c739",
+            "sha256": "ff19b4b534445f32af86932aaf43e31fa8a84b36dfeb4fac1177e49c63b19224",
             "anchors": [
               {
                 "text": "encode_record();",
                 "occurrences": 1,
-                "line": 843
+                "line": 848
               },
               {
                 "text": "cancel_encoder();",
                 "occurrences": 1,
-                "line": 844
+                "line": 849
               },
               {
                 "text": "owned_failure_path();",
                 "occurrences": 1,
-                "line": 846
+                "line": 851
               },
               {
                 "text": "positional_variants();",
                 "occurrences": 1,
-                "line": 847
+                "line": 852
               },
               {
                 "text": "decode_splits();",
                 "occurrences": 1,
-                "line": 848
+                "line": 853
               },
               {
                 "text": "cancel_decoder();",
                 "occurrences": 1,
-                "line": 851
+                "line": 856
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -23715,12 +23715,12 @@
             "kind": "assertion",
             "command": "validation-manifest",
             "path": "tools/accept.py",
-            "sha256": "3de54fe4dd4ade9958579e7334c440a7339fdf107083c7d2d22b7b3cb0470b82",
+            "sha256": "e3d4ae794c14f36b9a3305a557de185a364ca38f0b234d7d52ba2ac3288bdc15",
             "anchors": [
               {
                 "text": "suites += sorted(path for path in (ROOT / \"examples\").rglob(\"main.goose\")",
                 "occurrences": 1,
-                "line": 437
+                "line": 438
               },
               {
                 "text": "runner.run(\"example:codecs-owned\", [\"bash\", \"-x\", script],",
@@ -23779,142 +23779,142 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match failure { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"count backend ignored an injected failure\") }",
                 "occurrences": 1,
-                "line": 41
+                "line": 43
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
+                "occurrences": 1,
+                "line": 62
+              },
+              {
+                "text": "$backend.dependencies == [.dependencies[] | select(.kind == \"source\" or .kind == \"build_configuration\") | {module, digest}] and",
+                "occurrences": 1,
+                "line": 63
+              },
+              {
+                "text": "$backend.input_linkage == [\"input_digest\", \"generator_source_revision\", \"export_digest\", \"policy_digest\"] and",
                 "occurrences": 1,
                 "line": 66
               },
               {
-                "text": "assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]",
+                "text": "all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test(\"^[0-9a-f]{64}$\"))",
                 "occurrences": 1,
-                "line": 67
-              },
-              {
-                "text": "assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']",
-                "occurrences": 1,
-                "line": 70
-              },
-              {
-                "text": "assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))",
-                "occurrences": 1,
-                "line": 72
+                "line": 68
               },
               {
                 "text": "'.backends[0].ownership.completion = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 87
+                "line": 83
               },
               {
                 "text": "'.backends[0].ownership.transient = \"retained\"' \\",
                 "occurrences": 1,
-                "line": 88
+                "line": 84
               },
               {
                 "text": "'.backends[0].ownership.owner = \"unknown\"' \\",
                 "occurrences": 1,
-                "line": 89
+                "line": 85
               },
               {
                 "text": "'.backends[0].chunks = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 90
+                "line": 86
               },
               {
                 "text": "'.backends[0].chunks = \"owned-bytes\"' \\",
                 "occurrences": 1,
-                "line": 91
+                "line": 87
               },
               {
                 "text": "'.backends[0].canonical = true' \\",
                 "occurrences": 1,
-                "line": 92
+                "line": 88
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[]}' \\",
                 "occurrences": 1,
-                "line": 93
+                "line": 89
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[{callable:\"external_count::missing\",module:\"models.goose\",digest:\"0000000000000000\"}]}' \\",
                 "occurrences": 1,
-                "line": 94
+                "line": 90
               },
               {
                 "text": "'.backends[0].selection.types = [\"external_count::Unsupported\"]' \\",
                 "occurrences": 1,
-                "line": 95
+                "line": 91
               },
               {
                 "text": "'.backends[0].selection.format = \"json\"' \\",
                 "occurrences": 1,
-                "line": 96
+                "line": 92
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "'.backends[0].selection.profile = \"canonical-v9\"' \\",
                 "occurrences": 1,
-                "line": 98
+                "line": 94
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               },
               {
                 "text": "generate \"$work/canonical.json\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 126
               },
               {
                 "text": "jq -e '.external_backends[0].canonical.fixtures[0].callable == \"external_count::canonical_fixture\"' \"$work/manifest.json\" > /dev/null",
                 "occurrences": 1,
-                "line": 136
+                "line": 127
               },
               {
                 "text": "\"$compiler\" \"$work/check.goose\"",
                 "occurrences": 2,
-                "line": 55
+                "line": 57
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -23923,57 +23923,57 @@
             "kind": "assertion",
             "command": "integration:derive/backend_integration.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": ".types[\"external_count::Choice\"] = {derive:[\"serialize\"],variants:{Number:{shape:\"newtype\"},Pair:{shape:\"tuple\"},Masked:{skip_serializing:true}}} |\n    .backends[0].selection.types = [\"external_count::Choice\"] |\n    .backends[0].capabilities.model = [7,27,28,29]' \"$work/goose_wire.json\" > \"$work/choice.json\"",
                 "occurrences": 1,
-                "line": 141
+                "line": 132
               },
               {
                 "text": "match result { Value count => assert(count.events == expected), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 155
+                "line": 146
               },
               {
                 "text": "check(external_count::Choice.Idle, 1);",
                 "occurrences": 1,
-                "line": 158
+                "line": 149
               },
               {
                 "text": "check(external_count::Choice.Number { 7 }, 2);",
                 "occurrences": 1,
-                "line": 159
+                "line": 150
               },
               {
                 "text": "check(external_count::Choice.Pair { 3, 5 }, 3);",
                 "occurrences": 1,
-                "line": 160
+                "line": 151
               },
               {
                 "text": "\"$compiler\" \"$work/choice.goose\"",
                 "occurrences": 1,
-                "line": 163
+                "line": 154
               },
               {
                 "text": "for missing in 27 28 29; do",
                 "occurrences": 1,
-                "line": 164
+                "line": 155
               },
               {
                 "text": "jq --argjson missing \"$missing\" '.backends[0].capabilities.model |= (. - [$missing] + [15,30])' \"$work/choice.json\" > \"$work/missing.json\"",
                 "occurrences": 1,
-                "line": 165
+                "line": 156
               },
               {
                 "text": "if generate \"$work/missing.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 166
+                "line": 157
               },
               {
                 "text": "grep -q 'outside the backend capability set' \"$work/rejected.log\"",
                 "occurrences": 1,
-                "line": 170
+                "line": 161
               }
             ],
             "execution_reason": "The external backend consumer counts unit, newtype and tuple events with only the requested capabilities. Removing each required variant operation must fail for the capability diagnostic even with text and struct-variant support."
@@ -24030,142 +24030,142 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match failure { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"count backend ignored an injected failure\") }",
                 "occurrences": 1,
-                "line": 41
+                "line": 43
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
+                "occurrences": 1,
+                "line": 62
+              },
+              {
+                "text": "$backend.dependencies == [.dependencies[] | select(.kind == \"source\" or .kind == \"build_configuration\") | {module, digest}] and",
+                "occurrences": 1,
+                "line": 63
+              },
+              {
+                "text": "$backend.input_linkage == [\"input_digest\", \"generator_source_revision\", \"export_digest\", \"policy_digest\"] and",
                 "occurrences": 1,
                 "line": 66
               },
               {
-                "text": "assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]",
+                "text": "all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test(\"^[0-9a-f]{64}$\"))",
                 "occurrences": 1,
-                "line": 67
-              },
-              {
-                "text": "assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']",
-                "occurrences": 1,
-                "line": 70
-              },
-              {
-                "text": "assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))",
-                "occurrences": 1,
-                "line": 72
+                "line": 68
               },
               {
                 "text": "'.backends[0].ownership.completion = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 87
+                "line": 83
               },
               {
                 "text": "'.backends[0].ownership.transient = \"retained\"' \\",
                 "occurrences": 1,
-                "line": 88
+                "line": 84
               },
               {
                 "text": "'.backends[0].ownership.owner = \"unknown\"' \\",
                 "occurrences": 1,
-                "line": 89
+                "line": 85
               },
               {
                 "text": "'.backends[0].chunks = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 90
+                "line": 86
               },
               {
                 "text": "'.backends[0].chunks = \"owned-bytes\"' \\",
                 "occurrences": 1,
-                "line": 91
+                "line": 87
               },
               {
                 "text": "'.backends[0].canonical = true' \\",
                 "occurrences": 1,
-                "line": 92
+                "line": 88
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[]}' \\",
                 "occurrences": 1,
-                "line": 93
+                "line": 89
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[{callable:\"external_count::missing\",module:\"models.goose\",digest:\"0000000000000000\"}]}' \\",
                 "occurrences": 1,
-                "line": 94
+                "line": 90
               },
               {
                 "text": "'.backends[0].selection.types = [\"external_count::Unsupported\"]' \\",
                 "occurrences": 1,
-                "line": 95
+                "line": 91
               },
               {
                 "text": "'.backends[0].selection.format = \"json\"' \\",
                 "occurrences": 1,
-                "line": 96
+                "line": 92
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "'.backends[0].selection.profile = \"canonical-v9\"' \\",
                 "occurrences": 1,
-                "line": 98
+                "line": 94
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               },
               {
                 "text": "generate \"$work/canonical.json\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 126
               },
               {
                 "text": "jq -e '.external_backends[0].canonical.fixtures[0].callable == \"external_count::canonical_fixture\"' \"$work/manifest.json\" > /dev/null",
                 "occurrences": 1,
-                "line": 136
+                "line": 127
               },
               {
                 "text": "\"$compiler\" \"$work/check.goose\"",
                 "occurrences": 2,
-                "line": 55
+                "line": 57
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -24474,72 +24474,72 @@
             "kind": "assertion",
             "command": "native:goose_wire/api_test.goose",
             "path": "goose_wire/api_test.goose",
-            "sha256": "5c912454819dcf8684133e7eefa0f6a0581ff3f88a6f66c76a11c2daace87908",
+            "sha256": "9ab91396c6bb0d091a79ce0029c30b2287ed71d99a568b3420ac9c2efa38d1b0",
             "anchors": [
               {
                 "text": "assert(goose_wire_api::decode_with_seed(\"7\", goose_wire_model::Format.JSON, state, graph, 0,",
                 "occurrences": 1,
-                "line": 201
+                "line": 208
               },
               {
                 "text": "parse_ws, decode_ws, goose_wire_api::Options {}, seed));",
                 "occurrences": 2,
-                "line": 202
+                "line": 209
               },
               {
                 "text": "assert(state.calls == 1 && state.total == 7);",
                 "occurrences": 2,
-                "line": 203
+                "line": 210
               },
               {
                 "text": "assert(!goose_wire_api::decode_with_seed(\"8 9\", goose_wire_model::Format.JSON, state, graph, 0,",
                 "occurrences": 1,
-                "line": 205
+                "line": 212
               },
               {
                 "text": "parse_ws, decode_ws, goose_wire_api::Options {}, seed));",
                 "occurrences": 2,
-                "line": 206
+                "line": 213
               },
               {
                 "text": "assert(state.calls == 1 && state.total == 7);",
                 "occurrences": 2,
-                "line": 207
+                "line": 214
               },
               {
                 "text": "assert(!goose_wire_api::decode_in_place(\"[7,70000]\", goose_wire_model::Format.JSON, pair, graph, 0,",
                 "occurrences": 1,
-                "line": 210
+                "line": 217
               },
               {
                 "text": "parse_ws, decode_ws, goose_wire_api::Options {}, update));",
                 "occurrences": 2,
-                "line": 211
+                "line": 218
               },
               {
                 "text": "assert(pair.first == 7 && pair.second == 88 && pair.calls == 1);",
                 "occurrences": 1,
-                "line": 212
+                "line": 219
               },
               {
                 "text": "assert(decode_ws.error.category == goose_wire_error::Category.Range);",
                 "occurrences": 1,
-                "line": 213
+                "line": 220
               },
               {
                 "text": "assert(goose_wire_api::decode_in_place(\"[3,4]\", goose_wire_model::Format.JSON, pair, graph, 0,",
                 "occurrences": 1,
-                "line": 215
+                "line": 222
               },
               {
                 "text": "parse_ws, decode_ws, goose_wire_api::Options {}, update));",
                 "occurrences": 2,
-                "line": 216
+                "line": 223
               },
               {
                 "text": "assert(pair.first == 3 && pair.second == 4 && pair.calls == 2);",
                 "occurrences": 1,
-                "line": 217
+                "line": 224
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -24764,7 +24764,7 @@
             "kind": "assertion",
             "command": "integration:derive/resume_examples/integration.sh",
             "path": "derive/resume_examples/check.goose.in",
-            "sha256": "7f9624254f4b19c33b3f34a0724c60092676b3456abdbd03563b361670a3c739",
+            "sha256": "ff19b4b534445f32af86932aaf43e31fa8a84b36dfeb4fac1177e49c63b19224",
             "anchors": [
               {
                 "text": "var wrapped: resume_consumer_fixture::Event.. = resume_consumer_fixture::Event.New { value: sample() };",
@@ -25142,142 +25142,142 @@
             "kind": "assertion",
             "command": "integration:examples/external_backend/run.sh",
             "path": "derive/backend_integration.sh",
-            "sha256": "4949a7cbd87e652a75153af101177b390fb98bfb9001b4242da78e84fad60b76",
+            "sha256": "83ab373f207cb5710de4b1d0b6b954d35e1d484dfd1f9b144501beefd034c245",
             "anchors": [
               {
                 "text": "match result { Value count => assert(count.events == 5), Error failure => abort(failure.error.detail) }",
                 "occurrences": 1,
-                "line": 32
+                "line": 34
               },
               {
                 "text": "assert(ws.accounting.model_tokens == 0 && ws.accounting.output_bytes == 0 && ws.tokens.len == 0 && ws.bytes.len == 0 && ws.frames.len == 0);",
                 "occurrences": 1,
-                "line": 34
+                "line": 36
               },
               {
                 "text": "match failure { Error item => assert(item.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"count backend ignored an injected failure\") }",
                 "occurrences": 1,
-                "line": 41
+                "line": 43
               },
               {
                 "text": "match rejected { Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded), Value => abort(\"counter published a failed root\") }",
                 "occurrences": 1,
-                "line": 48
+                "line": 50
               },
               {
-                "text": "assert backend['completion_owned'] and not backend['incremental_bytes']",
+                "text": "$backend.completion_owned == true and $backend.incremental_bytes == false and",
                 "occurrences": 1,
-                "line": 65
+                "line": 61
               },
               {
-                "text": "assert backend['chunks'] == 'none' and backend['canonical'] is None",
+                "text": "$backend.chunks == \"none\" and ($backend | has(\"canonical\") and .canonical == null) and",
+                "occurrences": 1,
+                "line": 62
+              },
+              {
+                "text": "$backend.dependencies == [.dependencies[] | select(.kind == \"source\" or .kind == \"build_configuration\") | {module, digest}] and",
+                "occurrences": 1,
+                "line": 63
+              },
+              {
+                "text": "$backend.input_linkage == [\"input_digest\", \"generator_source_revision\", \"export_digest\", \"policy_digest\"] and",
                 "occurrences": 1,
                 "line": 66
               },
               {
-                "text": "assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]",
+                "text": "all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test(\"^[0-9a-f]{64}$\"))",
                 "occurrences": 1,
-                "line": 67
-              },
-              {
-                "text": "assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']",
-                "occurrences": 1,
-                "line": 70
-              },
-              {
-                "text": "assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))",
-                "occurrences": 1,
-                "line": 72
+                "line": 68
               },
               {
                 "text": "'.backends[0].ownership.completion = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 87
+                "line": 83
               },
               {
                 "text": "'.backends[0].ownership.transient = \"retained\"' \\",
                 "occurrences": 1,
-                "line": 88
+                "line": 84
               },
               {
                 "text": "'.backends[0].ownership.owner = \"unknown\"' \\",
                 "occurrences": 1,
-                "line": 89
+                "line": 85
               },
               {
                 "text": "'.backends[0].chunks = \"borrowed\"' \\",
                 "occurrences": 1,
-                "line": 90
+                "line": 86
               },
               {
                 "text": "'.backends[0].chunks = \"owned-bytes\"' \\",
                 "occurrences": 1,
-                "line": 91
+                "line": 87
               },
               {
                 "text": "'.backends[0].canonical = true' \\",
                 "occurrences": 1,
-                "line": 92
+                "line": 88
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[]}' \\",
                 "occurrences": 1,
-                "line": 93
+                "line": 89
               },
               {
                 "text": "'.backends[0].canonical = {profile:\"events-v1\",fixtures:[{callable:\"external_count::missing\",module:\"models.goose\",digest:\"0000000000000000\"}]}' \\",
                 "occurrences": 1,
-                "line": 94
+                "line": 90
               },
               {
                 "text": "'.backends[0].selection.types = [\"external_count::Unsupported\"]' \\",
                 "occurrences": 1,
-                "line": 95
+                "line": 91
               },
               {
                 "text": "'.backends[0].selection.format = \"json\"' \\",
                 "occurrences": 1,
-                "line": 96
+                "line": 92
               },
               {
                 "text": "'.backends[0].selection.direction = \"deserialize\"' \\",
                 "occurrences": 1,
-                "line": 97
+                "line": 93
               },
               {
                 "text": "'.backends[0].selection.profile = \"canonical-v9\"' \\",
                 "occurrences": 1,
-                "line": 98
+                "line": 94
               },
               {
                 "text": "jq \"$rule\" \"$work/goose_wire.json\" > \"$work/rejected.json\"",
                 "occurrences": 1,
-                "line": 102
+                "line": 98
               },
               {
                 "text": "if generate \"$work/rejected.json\" > \"$work/rejected.log\" 2>&1; then",
                 "occurrences": 1,
-                "line": 103
+                "line": 99
               },
               {
                 "text": "if ! grep -Eq \"$expected\" \"$work/rejected.log\"; then",
                 "occurrences": 1,
-                "line": 114
+                "line": 110
               },
               {
                 "text": "generate \"$work/canonical.json\"",
                 "occurrences": 1,
-                "line": 135
+                "line": 126
               },
               {
                 "text": "jq -e '.external_backends[0].canonical.fixtures[0].callable == \"external_count::canonical_fixture\"' \"$work/manifest.json\" > /dev/null",
                 "occurrences": 1,
-                "line": 136
+                "line": 127
               },
               {
                 "text": "\"$compiler\" \"$work/check.goose\"",
                 "occurrences": 2,
-                "line": 55
+                "line": 57
               }
             ],
             "execution_reason": "The registered native consumer executes these value/category/accounting assertions, not generated-source substring checks."
@@ -25425,7 +25425,7 @@
             "kind": "assertion",
             "command": "conformance:memory",
             "path": "compiler-conformance/memory_runtime.c",
-            "sha256": "8ff3f1ce4dde45cc1496e657b789507cb68582543605384bbbd74694636355bf",
+            "sha256": "1e7f99b4ba8729531c96bfbe4bbdf1eec36f8d80ecfb139bac9e03ae5aa0577a",
             "anchors": [
               {
                 "text": "memory_check(region.usable_bytes >= region.live_bytes, \"region owns live extent\");",
@@ -25854,7 +25854,7 @@
             "kind": "assertion",
             "command": "conformance:memory",
             "path": "compiler-conformance/memory_runtime.c",
-            "sha256": "8ff3f1ce4dde45cc1496e657b789507cb68582543605384bbbd74694636355bf",
+            "sha256": "1e7f99b4ba8729531c96bfbe4bbdf1eec36f8d80ecfb139bac9e03ae5aa0577a",
             "anchors": [
               {
                 "text": "memory_check(region.usable_bytes >= region.live_bytes, \"region owns live extent\");",
@@ -26312,7 +26312,7 @@
             "kind": "assertion",
             "command": "integration:derive/resume_examples/integration.sh",
             "path": "derive/resume_examples/check.goose.in",
-            "sha256": "7f9624254f4b19c33b3f34a0724c60092676b3456abdbd03563b361670a3c739",
+            "sha256": "ff19b4b534445f32af86932aaf43e31fa8a84b36dfeb4fac1177e49c63b19224",
             "anchors": [
               {
                 "text": "assert(sink.bytes == \"{\\\"child\\\":{\\\"wire\\\":7,\\\"enabled\\\":true},\\\"values\\\":[1,2,3]}\");",
@@ -26536,7 +26536,7 @@
             "kind": "assertion",
             "command": "conformance:memory",
             "path": "compiler-conformance/memory_runtime.c",
-            "sha256": "8ff3f1ce4dde45cc1496e657b789507cb68582543605384bbbd74694636355bf",
+            "sha256": "1e7f99b4ba8729531c96bfbe4bbdf1eec36f8d80ecfb139bac9e03ae5aa0577a",
             "anchors": [
               {
                 "text": "memory_check(region.usable_bytes >= region.live_bytes, \"region owns live extent\");",
@@ -27088,41 +27088,41 @@
             "kind": "assertion",
             "command": "native:goose_wire/borrowed_test.goose",
             "path": "goose_wire/borrowed_test.goose",
-            "sha256": "8bb4524c9abbd4111cddaf3854386a33ad974c0c02d4b3de1f540df99db7473a",
+            "sha256": "61f37165ef868d3832e0b8518106dc68916285f0d622524821c9ede6733e0762",
             "anchors": [
               {
                 "text": "Input span => { assert(!copied && span.start == 1 && span.length == 3); },",
-                "line": 26,
-                "occurrences": 1
-              },
-              {
-                "text": "Retained span => { assert(copied && span.start == 0 && span.length == 3); },",
                 "line": 27,
                 "occurrences": 1
               },
               {
+                "text": "Retained span => { assert(copied && span.start == 0 && span.length == 3); },",
+                "line": 28,
+                "occurrences": 1
+              },
+              {
                 "text": "assert(goose_wire_tape::reset(document, parsews));",
-                "line": 29,
+                "line": 30,
                 "occurrences": 1
               },
               {
                 "text": "assert(readable && text == \"Ada\");",
-                "line": 31,
+                "line": 32,
                 "occurrences": 1
               },
               {
                 "text": "assert(goose_wire_raw::invalidate(lease));",
-                "line": 34,
+                "line": 35,
                 "occurrences": 2
               },
               {
                 "text": "assert(valid_input == copied);",
-                "line": 36,
+                "line": 37,
                 "occurrences": 1
               },
               {
                 "text": "assert(after_input == \"Ada\");",
-                "line": 38,
+                "line": 39,
                 "occurrences": 1
               }
             ],

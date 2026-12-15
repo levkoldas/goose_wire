@@ -1,0 +1,111 @@
+import std;
+import goose_wire.api;
+import goose_wire.avro;
+import goose_wire.capnproto;
+import goose_wire.error;
+import goose_wire.flatbuffers;
+import goose_wire.model;
+import goose_wire.protobuf;
+import goose_wire.tape;
+import goose_wire.thrift;
+import goose_wire.workspace;
+import .models;
+import .fixtures;
+import .codecs;
+namespace A = goose_wire_avro;
+namespace C = goose_wire_capnproto;
+namespace F = goose_wire_flatbuffers;
+namespace M = goose_wire_model;
+namespace P = goose_wire_protobuf;
+namespace T = goose_wire_thrift;
+namespace W = goose_wire_workspace;
+namespace API = goose_wire_api;
+
+fn released(ws: W::DecodeWorkspace&) {
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.retained_tokens == 0);
+}
+fn roundtrip<Outcome, O, Encode, Decode, Write, Parse>(format: M::Format, options: O, expected: const u8[:]) {
+    var row = schema_fixture::Row { -150, true, M::Text { "Ada" } };
+    var ws = W::DecodeWorkspace {};
+    let encoded = API::to_document_bytes(row, format, ws, M::Limits {}, options, Encode, Write);
+    match encoded {
+        Error failure => abort(failure.error.detail),
+        Value bytes => {
+            let size = bytes.value.len as u64;
+            assert(ws.accounting.result_bytes == size && ws.accounting.output_bytes == size);
+            released(ws);
+            if format == M::Format.FlatBuffers { assert(bytes.value[8..12] == expected); }
+            else { assert(bytes.value == expected); }
+            var parser = W::DecodeWorkspace {};
+            var decoder = W::DecodeWorkspace {};
+            let decoded = API::from_document_bytes<Outcome>(bytes.value, parser, decoder, options, Parse, Decode);
+            match decoded {
+                Error failure => abort(failure.error.detail),
+                Value got => assert(got.value.delta == -150 && got.value.active && got.value.name.bytes == "Ada"),
+            }
+            released(parser); released(decoder);
+            // The Cap'n Proto reader also validates its compiled schema on every operation.
+            let schema_size: u64 = if format == M::Format.CapnProto { schema_fixture::request.len as u64 } else { 0 };
+            assert(parser.accounting.result_bytes == 0 && parser.accounting.input_bytes == size + schema_size);
+            let owned = storage_size(row);
+            assert(decoder.accounting.result_bytes == owned);
+            assert(W::reset(parser) && W::reset(decoder));
+            let truncated = API::from_document_bytes<Outcome>(bytes.value[..bytes.value.len - 1], parser, decoder, options, Parse, Decode);
+            match truncated {
+                Value => abort("truncated row accepted"),
+                Error failure => assert(failure.error.format == format && parser.state == M::State.Failed),
+            }
+            released(parser);
+            assert(parser.accounting.result_bytes == 0 && decoder.state == M::State.Ready);
+            assert(W::reset(parser));
+            decoder.limits.result_bytes = owned - 1;
+            let limited = API::from_document_bytes<Outcome>(bytes.value, parser, decoder, options, Parse, Decode);
+            match limited {
+                Value => abort("typed decoder exceeded result limit"),
+                Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded && decoder.state == M::State.Failed),
+            }
+            released(parser); released(decoder);
+            assert(parser.accounting.result_bytes == 0 && decoder.accounting.result_bytes == 0);
+            assert(W::reset(ws));
+            let denied = API::to_document_bytes(row, format, ws, M::Limits { result_bytes: size - 1 }, options, Encode, Write);
+            match denied {
+                Value => abort("result limit ignored"),
+                Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded),
+            }
+            released(ws);
+            assert(ws.accounting.result_bytes == 0);
+        },
+    }
+}
+fn exercise<Outcome, Encode, Decode>() {
+    var ws = W::DecodeWorkspace {};
+    var proto = P::Schema {};
+    assert(P::import_proto("syntax='proto3'; package example; message Row { sint32 delta=1; bool active=2; string name=3; }", proto, ws));
+    roundtrip<Outcome>(M::Format.Protobuf, P::Options { proto, "example.Row" }, "\x08\xab\x02\x10\x01\x1a\x03Ada", Encode, Decode, P::write_value, P::parse_document);
+    assert(W::reset(ws));
+    var thrift = T::Schema {};
+    assert(T::compile_idl("struct Row { 1: required i32 delta, 2: required bool active, 3: required string name }", thrift, ws));
+    roundtrip<Outcome>(M::Format.Thrift, T::Binding { thrift, "Row", T::Options { T::Protocol.Compact } }, "\x15\xab\x02\x11\x18\x03Ada\0", Encode, Decode, T::write_value, T::parse_document);
+    assert(W::reset(ws));
+    var avro = A::Schema {};
+    assert(A::compile_schema("{\"type\":\"record\",\"name\":\"Row\",\"fields\":[{\"name\":\"delta\",\"type\":\"int\"},{\"name\":\"active\",\"type\":\"boolean\"},{\"name\":\"name\",\"type\":\"string\"}]}", avro, ws));
+    roundtrip<Outcome>(M::Format.Avro, A::Bound { avro }, "\xab\x02\x01\x06Ada", Encode, Decode, A::write_value, A::parse_document);
+    assert(W::reset(ws));
+    var flat = F::Schema {};
+    assert(F::load_schema(schema_fixture::reflection, flat, ws));
+    fn write_flat(value: goose_wire_tape::ValueRef, out: u8[>..<]&, writer: W::DecodeWorkspace&, options: F::Options) -> bool {
+        return F::write_value(value, flat, out, writer, options);
+    }
+    fn parse_flat(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, parser: W::DecodeWorkspace&, options: F::Options) -> bool {
+        return F::parse_document(input, flat, doc, parser, options);
+    }
+    roundtrip<Outcome>(M::Format.FlatBuffers, F::Options { size_prefixed: true }, "ROW1", Encode, Decode, write_flat, parse_flat);
+    let id: u64 = 0xb9cd48e0685cb769;
+    fn write_cap(value: goose_wire_tape::ValueRef, out: u8[>..<]&, writer: W::DecodeWorkspace&, options: C::Options) -> bool {
+        return C::write_value(value, schema_fixture::request, id, out, writer, options);
+    }
+    fn parse_cap(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, parser: W::DecodeWorkspace&, options: C::Options) -> bool {
+        return C::parse_document(input, schema_fixture::request, id, doc, parser, options);
+    }
+    roundtrip<Outcome>(M::Format.CapnProto, C::Options {}, schema_fixture::message, Encode, Decode, write_cap, parse_cap);
+}

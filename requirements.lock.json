@@ -6,10 +6,22 @@
   "compiler": {
     "path": "compiler",
     "repository": "https://github.com/aardappel/goose.git",
-    "base_commit": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
-    "patched_tree_sha256": "de7f68a784e8ef4b0a60f9591f882aa541bcf1b948377b1719885ad8f630ae92",
+    "base_commit": "34cdaa04f3c2577c987ac957cdbb84ceae07b7e5",
+    "patched_tree_sha256": "74db6d610cb649e6a80515cdf0e8eef20b0a079045d86db7dff219f81bdbfd1d",
     "local_source_identity": "Required: tools/provenance.py records every tracked/nonignored source file's actual SHA256 and combines the full source-tree digest with base commit/tree metadata on every invocation. Local patches are represented by actual complete source bytes, never only the base commit.",
     "integration_contracts": [
+      {
+        "id": "packed-limb-outputs",
+        "source_files": ["compiler/src/runtime/runtime.h", "compiler/src/runtime/runtime_ext.h", "compiler/stdlib/std.goose", "goose_wire/integer.goose"],
+        "regression_files": ["tests/limb_oracle.py", "tests/limb_oracle.goose"],
+        "behavior": "The native out-parameters for wide products, carry and borrow accept byte-aligned Goose references. The sanitized limb build rejects stronger alignment requirements."
+      },
+      {
+        "id": "deferred-shrink-stored-views",
+        "source_files": ["compiler/src/typecheck_flow.h", "compiler/src/typecheck_calls.h", "derive/emit.goose"],
+        "regression_files": ["compiler/test/lifetimes/defer_shrink_exits.goose", "compiler/test/errors_tc/defer_shrink_return_callee.goose", "compiler/test/errors_tc/defer_shrink_return_ref.goose", "compiler/test/errors_tc/defer_shrink_return_global.goose", "compiler/test/errors_tc/defer_shrink_block_tail.goose", "compiler/test/errors_tc/defer_shrink_break_value.goose", "compiler-conformance/ownership_test.py"],
+        "behavior": "Stored views and holders of disjoint pointee types remain valid across deferred grow-shrink cleanup. Direct element borrows, indirect slice variables, byte views and grow-only storage still require lifetime checks."
+      },
       {
         "id": "checked-callee-stored-slot-read",
         "source_files": ["compiler/src/typecheck_calls.h", "goose_wire/borrowed.goose"],
@@ -43,7 +55,7 @@
       }
     ]
   },
-  "original_distribution": {"archive_url": "https://github.com/aardappel/goose/releases/download/v2026.4/goose-v2026.4-linux-x64.tar.gz", "archive_sha256": "559ad7572df89fcd1273512d8679528bcdf876c252ec1f31608d3808b24125b3", "path": "goose-v2026.4-linux-x64", "file_count": 199, "tree_sha256": "5ee29ca9a205af977873b826f2fdd85506334dbc48ed49a457d0b36faa50226e", "binary_sha256": "3d584165b790da8aab9169936b9c97262f0be6537866825f02e12169fad9251c", "tree_algorithm": "SHA256 of compact sorted-key JSON array of path/sha256 records, lexically sorted relative paths, all regular files excluding .git components"},
+  "original_distribution": {"archive_url": "https://github.com/aardappel/goose/releases/download/v2026.6/goose-v2026.6-linux-x64.tar.gz", "archive_sha256": "76a4b32b72f8af6e2dbe117a7bcb39318a95781c1f0292e27bc946a83702640b", "path": "goose-v2026.6-linux-x64", "file_count": 207, "tree_sha256": "64bd8b6a0b3b162c3c82abfee65824d0e0164defe76f31343322683e15b1331d", "binary_sha256": "cd1e768d7ebc2c3ccac7e636a88f3946912de596240028be25c4637275487ade", "tree_algorithm": "SHA256 of compact sorted-key JSON array of path/sha256 records, lexically sorted relative paths, all regular files excluding .git components"},
   "source_repositories": [
     {"path": "fixtures/JSONTestSuite", "repository": "https://github.com/nst/JSONTestSuite.git", "commit": "1ef36fa01286573e846ac449e8683f8833c5b26a", "committed_tree": "f3d680c9b9065eaa6bfa6dac14adade610d6e054", "file_count": 1242, "tree_sha256": "4ab6278730d6b9c99a555ba694f4801f93eb3158c5fa06ca157cc1565866246d"},
     {"path": "fixtures/json-schema-suite", "repository": "https://github.com/json-schema-org/JSON-Schema-Test-Suite.git", "commit": "38dea932b02986f496345bf007108277777630bf", "committed_tree": "9476b50014b9b061784b0e302a1fde13e6cef735", "file_count": 117, "tree_sha256": "e55127e0ec54be10eeb5d55d716560b2a9cbf988ce7a857432baf40df3eb10d4"},

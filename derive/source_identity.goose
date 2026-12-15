@@ -61,6 +61,7 @@ fn revision(snapshot: Snapshot&) -> u8[32] {
     implementation(state, "goose_wire/access.goose", embed_file("../goose_wire/access.goose"));
     implementation(state, "goose_wire/adapters.goose", embed_file("../goose_wire/adapters.goose"));
     implementation(state, "goose_wire/api.goose", embed_file("../goose_wire/api.goose"));
+    implementation(state, "goose_wire/avl.goose", embed_file("../goose_wire/avl.goose"));
     implementation(state, "goose_wire/binary_items.goose", embed_file("../goose_wire/binary_items.goose"));
     implementation(state, "goose_wire/borrowed.goose", embed_file("../goose_wire/borrowed.goose"));
     implementation(state, "goose_wire/capture.goose", embed_file("../goose_wire/capture.goose"));

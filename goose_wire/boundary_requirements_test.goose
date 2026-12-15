@@ -402,6 +402,37 @@ fn stream_cancellation_prefix() {
     assert(goose_wire_stream::poll(empty, "", true, ws, lease, accept_two) == goose_wire_stream::DrainStatus.Error);
     assert(ws.error.category == goose_wire_error::Category.Cancelled && sink.calls == 0 && empty.bytes_written == 0);
 }
+fn utf8_block_edges() {
+    var input: u8[>..<] = [];
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    for n in 252..258 {
+        input.resize(n, 'x');
+        for scalar in ["\xC2\x80", "\xE0\xA0\x80", "\xF4\x8F\xBF\xBF"] {
+            input.append(scalar);
+            input.append("abc");
+            assert(goose_wire_workspace::reset(ws));
+            assert(goose_wire_unicode::validate_text(input, ws, 17));
+            assert(ws.accounting.work == input.len as u64 && ws.accounting.cancellation_probe_work == input.len as u64);
+            assert(ws.accounting.max_probe_block <= goose_wire_model::CANCELLATION_PROBE_WORK);
+            input.resize(n, 0);
+        }
+        for bad in ["\xC2", "\xE0\x9F\x80", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xF0\x80\x80\x80\x80"] {
+            input.append(bad);
+            assert(goose_wire_workspace::reset(ws));
+            assert(!goose_wire_unicode::validate_text(input, ws, 17));
+            assert(ws.error.category == goose_wire_error::Category.InvalidText && ws.error.offset == 17 + n as u64);
+            input.resize(n, 0);
+        }
+    }
+    assert(goose_wire_workspace::reset(ws));
+    ws.limits.work = 3;
+    assert(!goose_wire_unicode::validate_text("ab\xFFcd", ws, 10));
+    assert(ws.error.category == goose_wire_error::Category.InvalidText && ws.error.offset == 12);
+    assert(goose_wire_workspace::reset(ws));
+    ws.limits.work = 3;
+    assert(!goose_wire_unicode::validate_text("abc\xFF", ws, 10));
+    assert(ws.error.category == goose_wire_error::Category.LimitExceeded && ws.error.offset == 13);
+}
 fn main() {
     output_bytes();
     depth_boundaries();
@@ -413,5 +444,6 @@ fn main() {
     long_utf8_cancellation();
     exact_numeric_cancellation();
     stream_cancellation_prefix();
+    utf8_block_edges();
     print("independent exact/one-past/overflow admissions and bounded cancellation passed");
 }

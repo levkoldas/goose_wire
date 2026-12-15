@@ -291,7 +291,15 @@ fn main() {{
         run("postcard-positive-control", [goose, ROOT / "derive/main.goose", "--", root_exports[roots[0]],
             control_policy, control_facade, "models", ROOT / "goose_wire", goose])
         capability_rows = {row["format"]: row for row in probe["capabilities"]}
-        check("build.capabilities-manifest", set(capability_rows) == {"model", "json", "cbor", "msgpack", "postcard"}
+        formats = {"model", "json", "cbor", "msgpack", "postcard", "toml", "csv", "tsv", "json5", "jsonc",
+                   "ndjson", "urlencoded", "ini", "yaml", "xml", "protobuf", "bson", "avro", "bincode", "borsh",
+                   "ron", "kdl", "thrift", "flatbuffers", "capnproto", "flexbuffers", "ion", "smile", "ubjson",
+                   "arrow-ipc", "parquet", "orc"}
+        check("build.capabilities-manifest", set(capability_rows) == formats and len(probe["capabilities"]) == len(formats)
+              and all(not capability_rows[name]["self_describing"] for name in
+                      ("protobuf", "avro", "bincode", "borsh", "thrift", "flatbuffers", "capnproto"))
+              and all(capability_rows[name]["human_readable"] for name in
+                      ("toml", "csv", "tsv", "json5", "jsonc", "ndjson", "urlencoded", "ini", "yaml", "xml", "ron", "kdl"))
               and not capability_rows["postcard"]["self_describing"] and capability_rows["msgpack"]["integer_bits"] == 64
               and capability_rows["json"]["raw_spans"] and not capability_rows["json"]["tags"]
               and capability_rows["cbor"]["tags"] and capability_rows["msgpack"]["extensions"]

@@ -264,6 +264,12 @@ fn admit_output(ws: DecodeWorkspace&, amount: u64, offset: u64) -> bool {
 fn admit_depth(ws: DecodeWorkspace&, current: u64, additional: u64, offset: u64) -> bool {
     return admit_extent(ws, current, additional, ws.limits.depth as u64, offset, "nesting depth exceeded");
 }
+// A wire projection can introduce containers without pushing a model frame.
+fn output_depth(ws: DecodeWorkspace&, current: u64, additional: u64) -> bool {
+    if !admit_depth(ws, current, additional, 0) { return false; }
+    ws.accounting.max_depth = max(ws.accounting.max_depth, (current + additional) as u32);
+    return true;
+}
 fn admit_pieces(ws: DecodeWorkspace&, current: u64, additional: u64, offset: u64) -> bool {
     return admit_extent(ws, current, additional, min(ws.limits.pieces, 0xFFFFFFFF),
         offset, "output piece count or index exceeded");

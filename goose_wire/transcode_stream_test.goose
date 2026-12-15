@@ -641,6 +641,15 @@ fn independent_event_limits() {
             }
         }
     }
+    // A projected integer larger than a major-type argument is a tag
+    // containing a byte string, even on the event path.
+    for limits in [goose_wire_model::Limits { depth: 1 }, goose_wire_model::Limits { string_bytes: 8 }] {
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var doc = goose_wire_tape::DocumentOwner {};
+        var parser = goose_wire_json::Parser {};
+        assert(goose_wire_json::begin(parser, doc, ws));
+        reject_event(parser, doc, ws, "[1,18446744073709551616]", goose_wire_model::Format.CBOR, limits, "\x9F\x01", 3);
+    }
     {
         var ws = goose_wire_workspace::DecodeWorkspace {};
         var doc = goose_wire_tape::DocumentOwner {};

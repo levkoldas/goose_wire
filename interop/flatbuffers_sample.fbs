@@ -1,0 +1,23 @@
+namespace Interop;
+struct Point { x:float; y:float; }
+struct Sample { position:Point; bins:[short:3]; enabled:bool; }
+table Leaf { code:long; label:string (required); }
+union Payload { Leaf, Point, Text:string }
+table Packet {
+  serial:ulong;
+  name:string (required);
+  counter:int = -77;
+  option:int = null;
+  points:[Point];
+  sample:Sample;
+  values:[long];
+  bytes:[ubyte];
+  labels:[string];
+  children:[Leaf];
+  payload:Payload;
+  many:[Payload];
+  next:Packet;
+  weight:double = 2.5;
+}
+root_type Packet;
+file_identifier "GFB1";

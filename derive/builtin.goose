@@ -168,7 +168,8 @@ fn validate(graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::Docum
         var at = formats + 1;
         while at < side.tokens[formats].next {
             let format_name = goose_wire_derive_input::text(side, at);
-            if format_name == "json" && kind == goose_wire_model::MAP && semantic_kind(meta, graph.nodes[key].record) != goose_wire_model::TEXT {
+            if (format_name == "json" || format_name == "json5" || format_name == "jsonc" || format_name == "ndjson") &&
+               kind == goose_wire_model::MAP && semantic_kind(meta, graph.nodes[key].record) != goose_wire_model::TEXT {
                 return goose_wire_derive_graph::fail(graph, "JSON OrderedMap keys must be goose_wire_model::Text; arbitrary typed keys require an explicit adapter");
             }
             if format_name == "msgpack" && (kind == goose_wire_model::U128 || kind == goose_wire_model::I128) {
@@ -353,7 +354,7 @@ fn descriptor(runtime: goose_wire_descriptor::DescriptorGraph&, item: goose_wire
 }
 fn bytes_helper(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, id: u32) {
     format(out, "fn read_builtin_bytes_", id, "<Failure>(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::DecodeWorkspace&, borrowing: goose_wire_borrowed::Context) -> u8[] {\n");
-    out.append("    let token, valid = goose_wire_decode::peek(cursor, ws);\n    if !valid { Failure(); }\n    if token.kind == goose_wire_model::SEQUENCE && cursor.value.owner.format == goose_wire_model::Format.JSON {\n        if token.c > ws.limits.string_bytes || token.c > 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"Bytes length limit exceeded\"); Failure(); }\n");
+    out.append("    let token, valid = goose_wire_decode::peek(cursor, ws);\n    if !valid { Failure(); }\n    if token.kind == goose_wire_model::SEQUENCE && goose_wire_model::json_family(cursor.value.owner.format) {\n        if token.c > ws.limits.string_bytes || token.c > 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"Bytes length limit exceeded\"); Failure(); }\n");
     result_bytes(out, "token.c + 4");
     out.append("        if !goose_wire_decode::open(cursor, ws, false) { Failure(); }\n        var result: u8[>..] = [];\n        for i in token.c {\n            let path_mark = ws.path.len;\n            if !model_path(ws, goose_wire_error::SegmentKind.Index, i as u64, \"\") { Failure(); }\n            defer model_path_pop(ws, path_mark);\n            if !goose_wire_workspace::work(ws, 1, 0) { Failure(); }\n            let child, opened = goose_wire_decode::next_element(cursor, ws);\n            if !opened { Failure(); }\n            let byte, accepted = goose_wire_decode::unsigned(child, ws, 8);\n            if !accepted { goose_wire_decode::decorate_error(child.value, ws); Failure(); }\n            result.push(byte as u8);\n            if !goose_wire_decode::finish_child(cursor, child, ws) { Failure(); }\n        }\n        if !goose_wire_decode::close(cursor, ws) { Failure(); }\n        return result;\n    }\n    var bytes_valid = false;\n    var bytes_length: u64 = 0;\n    {\n        let bytes, accepted = goose_wire_decode::bytes(cursor, ws);\n        bytes_valid = accepted;\n        if accepted { bytes_length = bytes.len as u64; }\n    }\n    if !bytes_valid { Failure(); }\n    if bytes_length > ws.limits.string_bytes || bytes_length > 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, \"Bytes native length storage exceeded\"); Failure(); }\n");
     result_bytes(out, "bytes_length + 4");

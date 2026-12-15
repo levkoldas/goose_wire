@@ -41,6 +41,7 @@ fn publication_epoch() {
 }
 fn main() {
     publication_epoch();
+    pooled_text();
     scalar(goose_wire_model::Token { kind: goose_wire_model::BOOL, next: 1, a: 1 }, "", true, goose_wire_error::Category.None);
     scalar(goose_wire_model::Token { kind: goose_wire_model::BOOL, next: 1, a: 2 }, "", false, goose_wire_error::Category.Range);
     scalar(goose_wire_model::Token { kind: goose_wire_model::CHAR, next: 1, a: 0x1F600 }, "", true, goose_wire_error::Category.None);
@@ -64,4 +65,28 @@ fn main() {
     assert(!goose_wire_tape::finalize(owner, ws));
     assert(!owner.published && ws.error.category == goose_wire_error::Category.TypeMismatch && ws.frames.len == 0);
     print("public tape rejects invalid scalar bits, text, reserved fields, unary counts and struct keys before publication");
+}
+fn pooled_text() {
+    var owner = goose_wire_tape::DocumentOwner {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var header: u8[2048] = ['a'; 2048];
+    header[0] = 0xC3; header[1] = 0xA9;
+    for mode in 4 {
+        assert(goose_wire_workspace::reset(ws));
+        assert(goose_wire_workspace::begin(ws, goose_wire_model::Format.Model, goose_wire_model::Limits { work: 5000 }, 0));
+        assert(goose_wire_tape::begin(owner, ws, goose_wire_model::Domain.Model, 0));
+        assert(goose_wire_tape::append_bytes(owner, ws, header, 0, true));
+        assert(goose_wire_tape::append_bytes(owner, ws, "\xffz", 0));
+        assert(goose_wire_tape::append(owner, ws, goose_wire_model::Token { kind: goose_wire_model::SEQUENCE, next: 68, c: 67 }));
+        for i in 64 {
+            assert(goose_wire_tape::append(owner, ws, goose_wire_model::Token { kind: goose_wire_model::TEXT, next: (i + 2) as u32, b: 2048 }));
+        }
+        assert(goose_wire_tape::append(owner, ws, goose_wire_model::Token { kind: goose_wire_model::TEXT, next: 66, a: 1 }));
+        assert(goose_wire_tape::append(owner, ws, goose_wire_model::Token { kind: goose_wire_model::TEXT, next: 67, a: 2049, b: 1 }));
+        let start: u64 = if mode == 1 { 1 } else if mode == 3 { 2048 } else { 0 };
+        let length: u64 = if mode == 0 { 2 } else { 1 };
+        assert(goose_wire_tape::append(owner, ws, goose_wire_model::Token { kind: goose_wire_model::TEXT, next: 68, a: start, b: length }));
+        assert(goose_wire_tape::finalize(owner, ws) == (mode == 0));
+        if mode != 0 { assert(!owner.published && ws.error.category == goose_wire_error::Category.InvalidText); }
+    }
 }

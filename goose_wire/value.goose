@@ -349,6 +349,7 @@ fn lookup(index: TextIndex&, name: const u8[:],
         return index.source, false;
     }
     var low: i64 = 0; var high = index.keys.len;
+    var match_index: u32 = 0;
     while low < high {
         let middle = low + (high - low) / 2;
         let key = goose_wire_tape::ValueRef { index.source.owner, index.source.epoch, index.keys[middle] };
@@ -356,13 +357,14 @@ fn lookup(index: TextIndex&, name: const u8[:],
         if !readable { return index.source, false; }
         let order, compared = goose_wire_cbor_keys::bytes_compare(bytes, name, ws);
         if !compared { return index.source, false; }
-        if order < 0 { low = middle + 1; } else { high = middle; }
+        if order < 0 { low = middle + 1; }
+        else {
+            if order == 0 { match_index = key.index; }
+            high = middle;
+        }
     }
-    if low == index.keys.len { return index.source, false; }
-    let key = goose_wire_tape::ValueRef { index.source.owner, index.source.epoch, index.keys[low] };
-    let bytes, readable = goose_wire_tape::bytes(key, ws);
-    if !readable { return index.source, false; }
-    let order, compared = goose_wire_cbor_keys::bytes_compare(bytes, name, ws);
-    if !compared || order != 0 { return index.source, false; }
-    return goose_wire_tape::ValueRef { index.source.owner, index.source.epoch, index.source.owner.tokens[key.index].next }, true;
+    // Map keys always follow their parent. Keep the leftmost hit so duplicate
+    // names resolve in tape order without comparing the winning key twice.
+    if match_index == 0 { return index.source, false; }
+    return goose_wire_tape::ValueRef { index.source.owner, index.source.epoch, index.source.owner.tokens[match_index].next }, true;
 }

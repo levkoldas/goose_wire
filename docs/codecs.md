@@ -13,17 +13,23 @@ calls statically typed helpers. It does not parse declarations or load a foreign
 
 ## Generate application codecs
 
-Run both examples from the repository root in the same Bash session, after the
-[native build](build.md) with its default paths. The build copies the
-[example model](../derive/examples/models.goose) and
-[policy](../derive/examples/goose_wire.json) into `acceptance-generation/`, exports
-`types.json`, and generates the facade. These commands repeat generation, check for drift
-and inspect the published pair of files:
+After the [application build](build.md#application-build), run both examples
+from the repository root in the same Bash session. This example selects just
+`Record` from the [model](../derive/examples/models.goose) and
+[policy](../derive/examples/goose_wire.json). The export module imports the
+runtime and model, not the not-yet-generated facade. Neither step needs Python.
 
 ```sh
-GOOSE="$PWD/compiler/build/reproducible/goose"
-OUT="$PWD/compiler/build/reproducible/acceptance-generation"
-BUILD="$PWD/artifacts/native-build"
+set -euo pipefail
+GOOSE="$PWD/compiler/build/user/goose"
+OUT="$PWD/artifacts/record"
+mkdir -p "$OUT"
+cp derive/examples/models.goose "$OUT/models.goose"
+jq '.types |= with_entries(select(.key == "derive_fixture::Record"))' \
+  derive/examples/goose_wire.json > "$OUT/goose_wire.json"
+printf 'import goose_wire from "%s";\nimport .models;\n' "$PWD/goose_wire" > "$OUT/export.goose"
+"$GOOSE" describe-types "$OUT/export.goose" --offline --schema goose.describe-types/1 \
+  --type 'derive_fixture::Record' > "$OUT/types.json"
 "$GOOSE" derive/main.goose -- "$OUT/types.json" "$OUT/goose_wire.json" \
   "$OUT/codecs.goose" models "$PWD/goose_wire" "$GOOSE"
 "$GOOSE" derive/main.goose -- --check "$OUT/types.json" "$OUT/goose_wire.json" \
@@ -37,11 +43,12 @@ runtime package directory and selected compiler. Pass a package-root-qualified m
 (`models`, **not** `.models`) and absolute paths for the last two arguments. In Goose code
 next to the facade, use relative imports (`.models` and `.codecs`).
 
-For your own application, export the concrete model types and any required callables with
-the compiler’s `describe-types` command (`goose.describe-types/1`). Use the resolved type
-spellings in the policy, including generic arguments, qualifiers and enum storage
-suffixes. See `generate_example` in [the build script](../tools/build.py) for the export
-steps.
+For your own application, replace `models.goose` and supply your own policy.
+Repeat `--type` for each concrete root and `--callable` for required hooks,
+such as `--callable 'derive_fixture::container_default'` for the example
+`Container`. Use the resolved type spellings in the policy, including generic
+arguments, qualifiers and enum storage suffixes. Repeat the export when the model
+or its dependencies change; `--check` uses the supplied `types.json`.
 
 The generator formats and checks the code with the selected compiler before atomically
 switching the facade. Do not edit the immutable source or manifest, supply a second
@@ -56,19 +63,15 @@ mutable manifest path, or infer helper names from type names.
 ### Helper encoding and owned decoding
 
 This example writes `use.goose` beside the model and facade. It resolves the
-`derive_fixture::Record` helpers from the build’s manifest wrapper, encodes the record as
+`derive_fixture::Record` helpers from the facade’s manifest, encodes the record as
 JSON and builds a **deserialization** graph for the same mapping. It resets the parse and
 decode workspaces *before* reading the decoded name, because the result owns its data.
 
 ```sh
-eval "$(.venv/bin/python - "$BUILD/generation.manifest.json" <<'PY'
-import json, shlex, sys
-m = json.load(open(sys.argv[1]))['manifest']
-r = next(r for r in m['roots'] if r['type'] == 'derive_fixture::Record')
-for key in ('encode', 'decode', 'outcome', 'descriptor'):
-    print(key + '=' + shlex.quote(r[key]))
-PY
-)"
+helpers=$("$GOOSE" derive/main.goose -- --manifest "$OUT/codecs.goose" |
+  jq -er '.roots[] | select(.type == "derive_fixture::Record") |
+    [.encode, .decode, .outcome, .descriptor] | @tsv')
+IFS=$'\t' read -r encode decode outcome descriptor <<< "$helpers"
 cat > "$OUT/use.goose" <<EOF
 import std;
 import goose_wire from "$PWD/goose_wire";
@@ -112,11 +115,10 @@ EOF
 "$GOOSE" "$OUT/use.goose"
 ```
 
-The build receipt wraps the manifest in a `manifest` property. If you generate a different
-set, read `roots` directly from the matching `--manifest` output instead of reusing the
-build receipt.
+The manifest comes from the same facade the application imports. No separate
+build receipt or script evaluation is needed.
 
-Use `goose_wire_api::to_bytes` for a format-generic codec selected at runtime. Its
+Use `goose_wire_api::to_bytes` for runtime selection among JSON, CBOR, MessagePack and Postcard. Its
 callback must support the model backend used by buffered JSON and CBOR profiles. For a
 format-specific hook, use
 `goose_wire_api::to_bytes_with_backend(value, backend, workspace, limits, Encode)` to
@@ -128,6 +130,31 @@ to be one value; `decode_next` advances a cursor over successive values. An owne
 survives parser and workspace reset. For a result that contains borrowed data, use an
 explicit [document, lease or retained owner](runtime.md#leases-and-borrowed-views) rather
 than an owned helper.
+
+## Document codecs
+
+Use the [format guide](formats.md#documents-and-records) to select a policy name
+and import the corresponding module. Its functions are compile-time arguments;
+choosing TOML does not pull in the other document parsers. The generated
+manifest lists these selections under `document_formats`.
+
+- Encode with `goose_wire_api::to_document_bytes(value, target, ws, limits, options, Encode, Write)`.
+  `Encode` is the generated function. `Write` is the module's `write_value`
+  or a local function binding a schema. The intermediate model consumes
+  scratch space while the final bytes consume result space.
+- Decode with `goose_wire_api::from_document_bytes<Outcome>(input, parser, decoder, options, Parse, Decode)`.
+  Use the generated outcome type, including `..` for variable storage. `Parse`
+  must publish one complete document. The helper releases it after the generated
+  owned reader returns. Use the lower-level document API for borrowed results.
+
+[Record, table and enum examples](../derive/document_check.goose.in) and
+[schema bindings](../derive/schema_formats_examples/check.goose.in) are executable
+from the repository root:
+
+```sh
+bash derive/document_integration.sh compiler/build/user/goose
+bash derive/schema_formats_examples/integration.sh compiler/build/user/goose
+```
 
 ## Field policy
 
@@ -175,9 +202,11 @@ excludes every recognized outer and flattened-struct field, even those declared 
 bag.
 
 On output, collisions are checked against the names actually emitted after renaming and
-skipping. Duplicate captured names also fail. The registry keeps
-`goose_wire_capture::OutputName` provenance rather than unchecked slices into workspace
-storage. Dynamic aggregation stays a named map even with positional MessagePack. See
+skipping. Duplicate captured names also fail. An [AVL index](https://xlinux.nist.gov/dads/HTML/avltree.html)
+keeps `goose_wire_capture::OutputName` provenance and bounds comparisons per insertion
+logarithmically, including for sorted input. Comparisons and rebalancing consume `key_work`.
+Resumable encoders release this index before polling the sink; they do not copy key bytes
+into continuation frames. Dynamic aggregation stays a named map even with positional MessagePack. See
 [mapping boundaries](formats.md#mapping-boundaries) for decimal replay and Postcard
 restrictions.
 

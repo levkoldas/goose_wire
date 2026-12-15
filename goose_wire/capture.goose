@@ -11,13 +11,18 @@ import borrowed;
 import name_index;
 import capture_primitives;
 import direct_json;
+import avl;
 
 // Capture is an explicit residual consumer, not OrderedMap flatten's shared view.
 // Dynamic subtrees are frozen owners in both variants. Only BorrowedMembers'
 // names borrow the inherited caller lease/retained owner, never parser scratch.
 struct OwnedMembers { entries: goose_wire_value::Entry<goose_wire_model::Text, goose_wire_value::FrozenValue>[] }
 struct BorrowedMembers { entries: goose_wire_value::Entry<goose_wire_borrowed::BorrowedText, goose_wire_value::FrozenValue>[] }
-enum OutputName { Known { bytes: const u8[:] }, Borrowed { value: goose_wire_borrowed::BorrowedText } }
+// The index lives inside the caller's traversal of the immutable bag. Refer
+// to its handle, not a copy of the span or an unchecked slice of leased data.
+enum OutputName { Known { bytes: const u8[:] }, Borrowed { value: const goose_wire_borrowed::BorrowedText& } }
+struct NameNode { name: OutputName, left: u32 = 0, right: u32 = 0, height: u8 = 1 }
+struct OutputNames { root: u32 = 0, nodes: NameNode[>..] = [] }
 struct Acquisitions {
     bytes: u64, tokens: u64, components: goose_wire_model::ComponentBytes
 }
@@ -137,15 +142,12 @@ fn owned_entry<Failure>(cursor: goose_wire_decode::Cursor, key: u32, index: u32,
         key: owned_key(cursor, key, ws, failed), value: frozen(cursor, index, ws, failed)
     };
 }
-// The enclosing read_* bag owns this unpublished entry's retention scope.
-// Its fresh local destination cannot alias workspace growth during construction.
+// Construct the entry directly into the unpublished bag. The surrounding
+// read owns the retention checkpoint; this scope owns just the key path.
 fn borrowed_entry<Failure>(cursor: goose_wire_decode::Cursor, key: u32, index: u32, ordinal: u64,
                            ws: goose_wire_workspace::DecodeWorkspace&) -> goose_wire_value::Entry<goose_wire_borrowed::BorrowedText, goose_wire_value::FrozenValue> {
     let mark = ws.path.len;
-    {
-        let bytes = validated_name(cursor, key);
-        if !push_key(ws, ordinal, bytes) { Failure(); }
-    }
+    if !push_key(ws, ordinal, validated_name(cursor, key)) { Failure(); }
     defer pop_key(ws, mark);
     let retained = retained_name(cursor, key, ws, Failure);
     if !goose_wire_workspace::reserve_result(ws, storage_size(goose_wire_value::Entry<goose_wire_borrowed::BorrowedText, goose_wire_value::FrozenValue> {
@@ -258,7 +260,11 @@ fn read_borrowed_residual<B, Claimed, Match, Failure>(cursor: goose_wire_decode:
     return BorrowedMembers { entries: entries };
 }
 
-fn output_name_size() -> u64 { return storage_size(OutputName.Known { "" }); }
+fn release_names(names: OutputNames&, ws: goose_wire_workspace::DecodeWorkspace&) {
+    let size = storage_size(NameNode { OutputName.Known { "" } });
+    assert(goose_wire_workspace::release_component_scratch(ws, goose_wire_model::MemoryComponent.DuplicateIndexes,
+        names.nodes.len as u64 * size, 0));
+}
 fn output_name(entry: const goose_wire_value::Entry<goose_wire_model::Text, goose_wire_value::FrozenValue>&) -> OutputName {
     return OutputName.Known { entry.key.bytes };
 }
@@ -271,27 +277,32 @@ fn name_view(name: OutputName, ws: goose_wire_workspace::DecodeWorkspace&) -> co
         Borrowed value => { return goose_wire_borrowed::text(value.value, ws); },
     }
 }
-fn same_name(first: OutputName, second: OutputName, ws: goose_wire_workspace::DecodeWorkspace&) -> bool, bool {
-    let left, left_ok = name_view(first, ws);
-    if !left_ok { return false, false; }
-    let right, right_ok = name_view(second, ws);
-    if !right_ok || !goose_wire_workspace::key_work(ws, min(left.len, right.len) as u64 + 1, 0) { return false, false; }
-    return left == right, true;
-}
-fn admit_output_name(names: OutputName[>..]&, candidate: OutputName, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
-    for previous in names {
-        let equal, ok = same_name(previous, candidate, ws);
+fn admit_output_name(names: OutputNames&, candidate: OutputName, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    let bytes, valid = name_view(candidate, ws);
+    if !valid { return false; }
+    var path = goose_wire_avl::Path {};
+    var id = names.root;
+    while id != 0 {
+        let other, readable = name_view(names.nodes[id - 1].name, ws);
+        if !readable { return false; }
+        let order, ok = goose_wire_avl::compare(bytes, other, ws, 0);
         if !ok { return false; }
-        if equal { return goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, "captured output member collides with another emitted name"); }
+        if order == 0 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, "captured output member collides with another emitted name"); }
+        goose_wire_avl::descend(path, id, order > 0);
+        id = if order > 0 { names.nodes[id - 1].right } else { names.nodes[id - 1].left };
     }
-    if !goose_wire_workspace::reserve(ws, output_name_size(), 0) { return false; }
-    names.push(candidate);
+    let node = NameNode { candidate };
+    if !goose_wire_workspace::admit_extent(ws, names.nodes.len as u64, 1, 0xFFFFFFFF, 0, "captured name index exceeded") ||
+       !goose_wire_workspace::key_work(ws, path.parents.len as u64, 0) ||
+       !goose_wire_workspace::reserve_component(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, storage_size(node), 0) { return false; }
+    names.nodes.push(node);
+    names.root = goose_wire_avl::attach(names.nodes, path);
     return true;
 }
-fn admit_name(names: OutputName[>..]&, candidate: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+fn admit_name(names: OutputNames&, candidate: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
     return admit_output_name(names, OutputName.Known { candidate }, ws);
 }
-fn admit_entry_name<T>(names: OutputName[>..]&, entry: const T&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+fn admit_entry_name<T>(names: OutputNames&, entry: const T&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
     return admit_output_name(names, output_name(entry), ws);
 }
 // One resumable replay step: opens a compound or emits one scalar/span and its
@@ -417,7 +428,7 @@ fn emit_entry<E, T>(document: E&, ws: goose_wire_workspace::DecodeWorkspace&, en
     }
     return replay(document, ws, entry.value);
 }
-fn admit_members<B>(ws: goose_wire_workspace::DecodeWorkspace&, bag: const B&, names: OutputName[>..]&) -> bool {
+fn admit_members<B>(ws: goose_wire_workspace::DecodeWorkspace&, bag: const B&, names: OutputNames&) -> bool {
     for &entry, ordinal in bag.entries {
         let mark = ws.path.len;
         if !entry_path(entry, ordinal as u64, ws) { return false; }
@@ -426,7 +437,7 @@ fn admit_members<B>(ws: goose_wire_workspace::DecodeWorkspace&, bag: const B&, n
     }
     return true;
 }
-fn emit_members<E, B>(document: E&, ws: goose_wire_workspace::DecodeWorkspace&, bag: const B&, names: OutputName[>..]&) -> bool {
+fn emit_members<E, B>(document: E&, ws: goose_wire_workspace::DecodeWorkspace&, bag: const B&, names: OutputNames&) -> bool {
     if !admit_members(ws, bag, names) { return false; }
     for &entry, ordinal in bag.entries {
         if !emit_entry(document, ws, entry, ordinal as u64) { return false; }

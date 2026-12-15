@@ -180,7 +180,7 @@ fn discard(encoder: goose_wire_direct_json::Encoder&, ws: goose_wire_workspace::
     } else {
         let bytes = encoder.output.len as u64;
         encoder.output.resize(0, 0);
-        encoder.keys.resize(0, goose_wire_direct_json::Key { 0, 0, 0 });
+        encoder.keys.clear();
         assert(goose_wire_workspace::release_result(ws, bytes, 0));
         assert(goose_wire_workspace::restore(ws, goose_wire_workspace::Mark { 0, 0, 0, 0, 0, 0, 0, 0 }));
     }

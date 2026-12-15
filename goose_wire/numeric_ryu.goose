@@ -47,15 +47,14 @@ fn scale(m: u64, exponent: i64, q: i64, narrow: bool) -> u64, i64, bool {
     let high = float_text::POW10_128[row];
     if narrow {
         let factor = high + (if q < 0 { 1 } else { 0 });
-        let hi, lo = float_text::mul_wide(m, factor);
+        let hi, lo = mul_wide(m, factor);
         return ((hi << 7) | (lo >> 57)), exponent + ((q * 108853) >> 15) - 6, lo << 7 == 0;
     }
     let low = float_text::POW10_128[row + 1] + (if q < 0 { 1 } else { 0 });
-    let lhi, llo = float_text::mul_wide(m, low);
-    var hhi, hlo = float_text::mul_wide(m, high);
-    let mid = lhi + hlo;
-    if mid < lhi { hhi++; }
-    return (hhi << 9) | (mid >> 55), exponent + ((q * 108853) >> 15) - 8, mid << 9 == 0 && llo == 0;
+    let lhi, llo = mul_wide(m, low);
+    let hhi, hlo = mul_wide(m, high);
+    let mid, carry = add_carry(lhi, hlo, 0);
+    return ((hhi + carry) << 9) | (mid >> 55), exponent + ((q * 108853) >> 15) - 8, mid << 9 == 0 && llo == 0;
 }
 fn power5_divides(m: u64, power: i64) -> bool {
     var value = m;
@@ -159,13 +158,13 @@ fn eisel32(mantissa: u64, exponent: i64) -> u32, bool {
     let m = mantissa << zeros;
     var e2 = ((217706 * exponent) >> 16) + 64 + 127 - zeros;
     let row = 2 * (exponent - float_text::POW10_128_MIN);
-    var hi, lo = float_text::mul_wide(m, float_text::POW10_128[row]);
+    var hi, lo = mul_wide(m, float_text::POW10_128[row]);
     let mask: u64 = 0x3FFFFFFFFF;
-    if hi & mask == mask && lo + m < m {
-        let yhi, ylo = float_text::mul_wide(m, float_text::POW10_128[row + 1]);
-        let merged = lo + yhi;
-        if merged < lo { hi++; }
-        if hi & mask == mask && merged + 1 == 0 && ylo + m < m { return 0, false; }
+    if hi & mask == mask && lo > ~m {
+        let yhi, ylo = mul_wide(m, float_text::POW10_128[row + 1]);
+        let merged, carry = add_carry(lo, yhi, 0);
+        hi += carry;
+        if hi & mask == mask && merged == 0xFFFFFFFFFFFFFFFF && ylo > ~m { return 0, false; }
         lo = merged;
     }
     let top = hi >> 63;

@@ -208,7 +208,7 @@ int main(int argc, char **argv) {
     gs_rt_stop();
     gs_memory_stats released = memory_snapshot(0, 4u << 20);
     memory_check(released.virtual_bytes == 0, "release removes reservations");
-    free(gs_stks);
+    gs_aligned_free(gs_stks);
     gs_stks = NULL;
     puts("memory runtime conformance passed");
     return 0;

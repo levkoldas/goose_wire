@@ -7,11 +7,13 @@ trap 'rm -rf "$work"' EXIT
 cp "$root/examples/external_backend/models.goose" "$work/models.goose"
 printf 'import goose_wire from "%s";\nimport .models;\n' "$root/goose_wire" > "$work/export.goose"
 args=(describe-types "$work/export.goose" --type 'external_count::Record' --type 'external_count::Unsupported' --type 'external_count::Choice')
-for op in begin position boolean unsigned signed signed128 float32 float64 character text bytes unit none begin_compound end_compound identity finish abort complete scalar wrong_boolean canonical_fixture; do
+operations=(begin position boolean unsigned signed signed128 float32 float64 character text bytes unit none
+            begin_compound end_compound identity finish abort complete scalar)
+for op in "${operations[@]}" wrong_boolean canonical_fixture; do
   args+=(--callable "external_count::$op")
 done
 "$compiler" "${args[@]}" > "$work/types.json"
-python3 "$root/examples/external_backend/policy.py" "$work/types.json" > "$work/goose_wire.json"
+jq -ef "$root/examples/external_backend/policy.jq" --args "${operations[@]}" < "$work/types.json" > "$work/goose_wire.json"
 generate() {
   "$compiler" "$root/derive/main.goose" -- "$work/types.json" "$1" "$work/codecs.goose" models "$root/goose_wire" "$compiler" &&
     "$compiler" "$root/derive/main.goose" -- --manifest "$work/codecs.goose" > "$work/manifest.json"
@@ -54,23 +56,17 @@ EOF
 } > "$work/check.goose"
 "$compiler" "$work/check.goose"
 "$compiler" "$root/derive/main.goose" -- --check "$work/types.json" "$work/goose_wire.json" "$work/codecs.goose" models "$root/goose_wire" "$compiler"
-python3 - "$work" <<'PY'
-import json
-from pathlib import Path
-import sys
-work = Path(sys.argv[1])
-meta = json.loads((work / 'types.json').read_text())
-manifest = json.loads((work / 'manifest.json').read_text())
-backend = manifest['external_backends'][0]
-assert backend['completion_owned'] and not backend['incremental_bytes']
-assert backend['chunks'] == 'none' and backend['canonical'] is None
-assert backend['dependencies'] == [{k: d[k] for k in ('module', 'digest')} for d in manifest['dependencies'] if d['kind'] in ('source', 'build_configuration')]
-assert backend['digest_algorithm'] == 'sha256'
-assert backend['declared_dependency_checksum_algorithm'] == 'fnv1a64'
-assert backend['input_linkage'] == ['input_digest', 'generator_source_revision', 'export_digest', 'policy_digest']
-assert manifest['digest_algorithm'] == 'sha256'
-assert all(len(manifest[k]) == 64 for k in ('export_digest', 'policy_digest', 'generated_source_digest', 'generator_source_revision', 'input_digest'))
-PY
+jq -e '
+  .external_backends[0] as $backend |
+  $backend.completion_owned == true and $backend.incremental_bytes == false and
+  $backend.chunks == "none" and ($backend | has("canonical") and .canonical == null) and
+  $backend.dependencies == [.dependencies[] | select(.kind == "source" or .kind == "build_configuration") | {module, digest}] and
+  $backend.digest_algorithm == "sha256" and
+  $backend.declared_dependency_checksum_algorithm == "fnv1a64" and
+  $backend.input_linkage == ["input_digest", "generator_source_revision", "export_digest", "policy_digest"] and
+  .digest_algorithm == "sha256" and
+  all(.export_digest, .policy_digest, .generated_source_digest, .generator_source_revision, .input_digest; test("^[0-9a-f]{64}$"))
+' "$work/manifest.json" > /dev/null
 for rule in \
   '.backends[0].functions.boolean = "external_count::wrong_boolean"' \
   '.backends[0].functions.position = "external_count::unit"' \
@@ -119,19 +115,14 @@ for rule in \
 done
 # Canonical evidence uses the actual exported fixture identity and its source
 # dependency digest, not a handwritten digest or executable sidecar fragment.
-python3 - "$work" <<'PY'
-import json
-from pathlib import Path
-import sys
-work = Path(sys.argv[1])
-meta = json.loads((work / 'types.json').read_text())
-policy = json.loads((work / 'goose_wire.json').read_text())
-fixture = next(c for c in meta['callables'] if c['name'] == 'external_count::canonical_fixture')
-module = fixture['source']['file']
-digest = next(d['digest'] for d in meta['dependencies'] if d['module'] == module)
-policy['backends'][0]['canonical'] = {'profile': 'events-v1', 'fixtures': [{'callable': fixture['name'], 'module': module, 'digest': digest}]}
-(work / 'canonical.json').write_text(json.dumps(policy))
-PY
+jq -e --slurpfile export "$work/types.json" '
+  first($export[0].callables[] | select(.name == "external_count::canonical_fixture")) as $fixture |
+  $fixture.source.file as $file |
+  first($export[0].dependencies[] | select(.module == $file)) as $dependency |
+  .backends[0].canonical = {profile: "events-v1", fixtures: [
+    {callable: $fixture.name, module: $file, digest: $dependency.digest}
+  ]}
+' "$work/goose_wire.json" > "$work/canonical.json"
 generate "$work/canonical.json"
 jq -e '.external_backends[0].canonical.fixtures[0].callable == "external_count::canonical_fixture"' "$work/manifest.json" > /dev/null
 "$compiler" "$work/check.goose"

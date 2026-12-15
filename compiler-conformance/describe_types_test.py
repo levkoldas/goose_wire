@@ -115,7 +115,8 @@ def main():
             assert callable_["effects"]["declaration"] == "goose-static-effects"
             assert all(ref in types for ref in callable_["arguments"] + callable_["results"])
         defaults = [f["default"] for t in types.values() for f in t.get("fields", []) if f["default"]]
-        assert len(defaults) == 3
+        assert len(defaults) == 4
+        assert any(d["written"] == "dep::initial()" for d in defaults)
         assert any(d["written"] == "next_default()" for d in defaults)
         assert all(d["helper_arguments"] == [] and len(d["helper_results"]) == 1 for d in defaults)
         helper_sources = {d["helper_name"]: d["helper_source"] for d in defaults}
@@ -140,6 +141,9 @@ def main():
             (["describe-types", "models.goose"], "--type"),
             (["describe-types", "models.goose", "--type", "model::Missing"], "unknown type"),
             (["describe-types", "models.goose", "--type", "model::Box"], "type argument"),
+            (["describe-types", "models.goose", "--type", "model::Handle"], "linear ownership"),
+            (["describe-types", "models.goose", "--type", "model::counter"], "coroutine frames"),
+            (["describe-types", "models.goose", "--type", "i64", "--callable", "model::counter"], "not a synchronous callable"),
             (["describe-types", "models.goose", "--type", "i64; print(1)"], "complete exported type"),
             (["describe-types", "models.goose", "--type", "i64", "--schema", "goose.describe-types/2"], "unsupported schema"),
             (["describe-types", "models.goose", "--type", "i64", "--callable", "model::generic_adapter"], "concrete typed parameters"),

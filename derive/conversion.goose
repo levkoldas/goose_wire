@@ -359,13 +359,13 @@ fn writer(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
             format(out, "    model_path_pop(ws, remote_path_", i, ");\n");
         }
         if !shape.transparent {
-            out.append("    let token = goose_wire_encode::position(doc);\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::STRUCT, true, count, 0) { return false; }\n    if !goose_wire_encode::identity(doc, ws, token, ");
+            format(out, "    let token = goose_wire_encode::position(doc);\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::STRUCT, true, count, 0) { return false; }\n    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", wire, ", ");
             let spelling = goose_wire_derive_policy::directional(side, graph.nodes[wire].policy, "rename", true);
             goose_wire_derive_input::literal(out, if goose_wire_derive_policy::specified(side, graph.nodes[wire].policy, "rename", true) { spelling } else { goose_wire_derive_input::string(meta, graph.nodes[wire].record, "origin") });
             out.append(", \"\") { return false; }\n");
         }
         if flattened { out.append("    var flag_index: i64 = 0;\n"); }
-        if tracked { out.append("    var names: goose_wire_capture::OutputName[>..] = [];\n    defer ws.accounting.scratch_bytes -= names.len as u64 * goose_wire_capture::output_name_size();\n"); }
+        if tracked { out.append("    var names = goose_wire_capture::OutputNames {};\n    defer goose_wire_capture::release_names(names, ws);\n"); }
         if tagged { goose_wire_derive_struct_tag::flat_write(out, graph, plan, meta, side, wire, tracked); }
         for i in shape.field_count {
             let field = plan.fields[shape.field_start + i];
@@ -423,11 +423,11 @@ fn writer(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
     format(out, "    return write_", wire, "(doc, ws, surrogate);\n");
     return true;
 }
-// Descriptor-directed Postcard retains one NEWTYPE per delegated mapping.
-// Other wire formats erase that boundary. Consume the wrapper exactly once;
+// Positional and descriptor-directed RON readers restore delegated NEWTYPEs.
+// Named projections can erase that boundary. Consume the wrapper exactly once;
 // an unwrapped surrogate can reuse the current cursor without opening a child.
 fn delegated_index(out: u8[>..]&, failure: const u8[:] = "Failure", surrogate: bool = false) {
-    out.append("    var delegated_index = cursor.value.index;\n    if cursor.value.owner.format == goose_wire_model::Format.Postcard {\n        let wrapper, wrapper_ok = goose_wire_decode::peek(cursor, ws);\n        if !wrapper_ok { ");
+    out.append("    var delegated_index = cursor.value.index;\n    if goose_wire_model::positional_variants(cursor.value.owner.format) || cursor.value.owner.format == goose_wire_model::Format.RON {\n        let wrapper, wrapper_ok = goose_wire_decode::peek(cursor, ws);\n        if !wrapper_ok { ");
     out.append(failure); out.append("(); }\n        if wrapper.kind == goose_wire_model::NEWTYPE {\n            if wrapper.c != 1 { goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, \"delegated newtype requires exactly one value\"); ");
     out.append(failure); out.append("(); }\n            delegated_index++;\n        }\n    }\n    if ");
     if surrogate { out.append("delegated_index != cursor.value.index && "); }

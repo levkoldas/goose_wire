@@ -228,7 +228,8 @@ fn retain_content(content: const u8[:], owner: RetainedTextOwner&,
         goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "retained text owner budget exceeded");
         return empty, false;
     }
-    if !goose_wire_workspace::work(ws, content.len as u64, 0) ||
+    if !goose_wire_workspace::admit_native_bytes(ws, owner.used, content.len as u64, 0) ||
+       !goose_wire_workspace::work(ws, content.len as u64, 0) ||
        !goose_wire_workspace::reserve_result(ws, content.len as u64, 0) { return empty, false; }
     if decoded_text && !goose_wire_workspace::retain_component(ws, goose_wire_model::MemoryComponent.DecodedText,
         content.len as u64, true, 0) {
@@ -237,8 +238,22 @@ fn retain_content(content: const u8[:], owner: RetainedTextOwner&,
     }
     let start = owner.used;
     let reused = min(content.len, owner.bytes.len - start as i64);
-    for i in reused { owner.bytes[start as i64 + i] = content[i]; }
-    owner.bytes.append(content[reused..]);
+    // Publish only after the last block. Cancellation can leave reusable
+    // storage beyond the live frontier, never a half-published span.
+    var at = 0;
+    while at < content.len {
+        let end = at + min(goose_wire_model::CANCELLATION_PROBE_WORK as i64, content.len - at);
+        let split = max(at, min(end, reused));
+        for i in at..split { owner.bytes[start as i64 + i] = content[i]; }
+        if split < end { owner.bytes.append(content[split..end]); }
+        if !goose_wire_workspace::cancellation_probe(ws, (end - at) as u64, end as u64) {
+            if decoded_text && !goose_wire_workspace::release_component(ws, goose_wire_model::MemoryComponent.DecodedText,
+                content.len as u64, true, 0) { return empty, false; }
+            if !goose_wire_workspace::release_result(ws, content.len as u64, 0) { return empty, false; }
+            return empty, false;
+        }
+        at = end;
+    }
     owner.used += content.len as u64;
     if decoded_text { owner.decoded_text += content.len as u64; }
     return Span.Retained { owner, owner.identity, owner.epoch, start, content.len as u64 }, true;
@@ -260,7 +275,7 @@ fn decode_byte_sequence(cursor: goose_wire_decode::Cursor, owner: RetainedTextOw
                         ws: goose_wire_workspace::DecodeWorkspace&) -> NativeView, bool {
     let token, available = goose_wire_decode::peek(cursor, ws);
     if !available { return NativeView { "" }, false; }
-    if token.kind != goose_wire_model::SEQUENCE || cursor.value.owner.format != goose_wire_model::Format.JSON {
+    if token.kind != goose_wire_model::SEQUENCE || !goose_wire_model::json_family(cursor.value.owner.format) {
         goose_wire_decode::mismatch_value(cursor, ws, goose_wire_model::BYTES, token.kind);
         return NativeView { "" }, false;
     }
@@ -317,7 +332,7 @@ fn decode_span(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::Deco
         },
         Input value => {
             if expected == goose_wire_model::BYTES && token.kind == goose_wire_model::SEQUENCE &&
-               cursor.value.owner.format == goose_wire_model::Format.JSON { return decode_byte_sequence(cursor, value.owner, ws); }
+               goose_wire_model::json_family(cursor.value.owner.format) { return decode_byte_sequence(cursor, value.owner, ws); }
             let retained, ok = retain(cursor.value, expected, value.lease, value.owner, ws, value.base_offset);
             if !ok { return NativeView { "" }, false; }
             let bytes, valid = view(retained, ws);
@@ -326,7 +341,7 @@ fn decode_span(cursor: goose_wire_decode::Cursor, ws: goose_wire_workspace::Deco
         },
         Retained value => {
             if expected == goose_wire_model::BYTES && token.kind == goose_wire_model::SEQUENCE &&
-               cursor.value.owner.format == goose_wire_model::Format.JSON { return decode_byte_sequence(cursor, value.owner, ws); }
+               goose_wire_model::json_family(cursor.value.owner.format) { return decode_byte_sequence(cursor, value.owner, ws); }
             let retained, ok = retain_only(cursor.value, expected, value.owner, ws);
             if !ok { return NativeView { "" }, false; }
             let bytes, valid = view(retained, ws);
@@ -362,17 +377,30 @@ fn retain(value: goose_wire_tape::ValueRef, expected: u8, lease: goose_wire_raw:
         }
         let end = base_offset + source.end;
         let start = base_offset + source.start;
-        if value.owner.format == goose_wire_model::Format.JSON && expected == goose_wire_model::TEXT {
-            if end - start == token.b + 2 && lease.bytes[start as i64] == '"' && lease.bytes[(end - 1) as i64] == '"' {
-                let candidate = lease.bytes[((start + 1) as i64)..((end - 1) as i64)];
-                if !goose_wire_workspace::work(ws, token.b, source.start) { return empty, false; }
-                if candidate == content { return Span.Input { lease, lease.identity, lease.epoch, start + 1, token.b }, true; }
+        var payload: i64 = -1;
+        if goose_wire_model::json_family(value.owner.format) && expected == goose_wire_model::TEXT {
+            if end - start == token.b + 2 && lease.bytes[start as i64] == lease.bytes[(end - 1) as i64] &&
+               (lease.bytes[start as i64] == '"' || value.owner.format == goose_wire_model::Format.JSON5 && lease.bytes[start as i64] == 39) {
+                payload = (start + 1) as i64;
+            } else if value.owner.format == goose_wire_model::Format.JSON5 && end - start == token.b {
+                // Unquoted IdentifierName, with no escapes to decode.
+                payload = start as i64;
             }
         } else if end - start >= token.b &&
                   !(value.owner.format == goose_wire_model::Format.CBOR && end > start && (lease.bytes[start as i64] & 31) == 31) {
-            let candidate = lease.bytes[((end - token.b) as i64)..(end as i64)];
+            payload = (end - token.b) as i64;
+        }
+        if payload >= 0 {
             if !goose_wire_workspace::work(ws, token.b, source.start) { return empty, false; }
-            if candidate == content { return Span.Input { lease, lease.identity, lease.epoch, end - token.b, token.b }, true; }
+            var at = 0;
+            while at < content.len {
+                let stop = at + min(goose_wire_model::CANCELLATION_PROBE_WORK as i64, content.len - at);
+                let equal = lease.bytes[payload + at..payload + stop] == content[at..stop];
+                if !goose_wire_workspace::cancellation_probe(ws, (stop - at) as u64, source.start) { return empty, false; }
+                if !equal { break; }
+                at = stop;
+            }
+            if at == content.len { return Span.Input { lease, lease.identity, lease.epoch, payload as u64, token.b }, true; }
         }
     } else if ws.error.category != goose_wire_error::Category.None { return empty, false; }
     return retain_content(content, owner, ws, expected == goose_wire_model::TEXT);

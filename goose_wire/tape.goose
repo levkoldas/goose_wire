@@ -55,6 +55,7 @@ root struct DocumentOwner {
     profile: u64 = 0,
     // Recorder configuration, independent of the last parsed wire format.
     model_human_readable: bool = false,
+    recording_target: goose_wire_model::Format = goose_wire_model::Format.Model,
     validation_flags: u32 = 0,
     max_depth: u32 = 0
 }
@@ -71,7 +72,9 @@ fn invalidate(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&)
     return true;
 }
 fn reset(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
-    if !invalidate(owner, ws) { return false; }
+    // Retirement forbids reuse, not cleanup. Invalidate all views first,
+    // then release the same live reservations even at the last epoch.
+    let advanced = invalidate(owner, ws);
     if owner.billing_workspace == ws.identity && owner.billing_generation == ws.generation {
         if !release_owner(owner, ws, owner.billed_bytes, 0) ||
            !goose_wire_workspace::release_tokens(ws, owner.billed_tokens, 0) ||
@@ -94,7 +97,7 @@ fn reset(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> b
     owner.source_base = 0;
     owner.validation_flags = 0;
     owner.max_depth = 0;
-    return true;
+    return advanced;
 }
 fn begin(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
          domain: goose_wire_model::Domain, profile: u64, storage: Storage = Storage.Result) -> bool {
@@ -141,13 +144,17 @@ fn admit_byte_count(current: u64, additional: u64, ws: goose_wire_workspace::Dec
                     offset: u64) -> bool {
     return goose_wire_workspace::admit_native_bytes(ws, current, additional, offset);
 }
+// A schema-directed reader can produce model tokens, but unlike a recorder
+// it must still account for and publish one source interval per token.
+fn has_source_spans(owner: DocumentOwner&) -> bool {
+    owner.domain == goose_wire_model::Domain.Wire || owner.format != goose_wire_model::Format.Model || owner.spans.len != 0
+}
 fn append(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
           token: goose_wire_model::Token, source: SourceSpan = SourceSpan {}) -> bool {
     if owner.published || owner.retired {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, token.c, "cannot edit a published document");
     }
-    let has_source = owner.domain == goose_wire_model::Domain.Wire ||
-        owner.format == goose_wire_model::Format.Postcard || owner.spans.len != 0;
+    let has_source = has_source_spans(owner);
     let amount: u64 = if has_source { 48 } else { 32 };
     if source.start > source.end || (has_source && owner.spans.len != owner.tokens.len) {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, source.start, "invalid source span append");
@@ -173,7 +180,7 @@ fn append(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
 }
 fn append_span(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&,
                token: goose_wire_model::Token, start: u64, end: u64) -> bool {
-    if owner.domain != goose_wire_model::Domain.Wire && owner.format != goose_wire_model::Format.Postcard && owner.spans.len == 0 {
+    if !has_source_spans(owner) {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, start, "source spans require a parsed document");
     }
     return append(owner, ws, token, SourceSpan { start, end });
@@ -294,13 +301,15 @@ fn finalize_inner(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspa
     if owner.tokens[0].next as u64 != owner.tokens.len as u64 {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, "root interval is incomplete");
     }
-    if (owner.spans.len != 0 && owner.spans.len != owner.tokens.len) ||
-       ((owner.domain == goose_wire_model::Domain.Wire || owner.format == goose_wire_model::Format.Postcard) &&
-        owner.spans.len != owner.tokens.len) {
+    if has_source_spans(owner) && owner.spans.len != owner.tokens.len {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, "source span count does not match tape");
     }
     if !goose_wire_workspace::admit_extent(ws, owner.source_base, owner.source_length, 0xFFFFFFFFFFFFFFFF,
         owner.source_base, "absolute source range exceeded") { return false; }
+    // Pooled keys may recur in every record. Extend only a contiguous,
+    // independently validated prefix: neither text-region accounting nor
+    // token order guarantees that gaps contain UTF-8.
+    var text_end: i64 = 0;
     for token, position in owner.tokens {
         if !goose_wire_workspace::work(ws, 1, token.c) { return false; }
         if owner.spans.len != 0 {
@@ -327,7 +336,15 @@ fn finalize_inner(owner: DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspa
             return goose_wire_workspace::fail(ws, goose_wire_error::Category.Range, 0, "invalid scalar token payload");
         }
         if token.kind == goose_wire_model::TEXT {
-            if !goose_wire_unicode::validate_text(owner.bytes[(token.a as i64)..((token.a + token.b) as i64)], ws) { return false; }
+            let start = token.a as i64;
+            let end = start + token.b as i64;
+            // RFC 3629 §4: inside valid UTF-8 a continuation byte is never
+            // a scalar boundary. Empty slices are valid at every offset.
+            if end > text_end || (end > start && ((owner.bytes[start] & 0xC0) == 0x80 ||
+                (end < text_end && (owner.bytes[end] & 0xC0) == 0x80))) {
+                if !goose_wire_unicode::validate_text(owner.bytes[start..end], ws) { return false; }
+                if start <= text_end { text_end = end; }
+            }
         }
         if token.kind == goose_wire_model::DECIMAL {
             let decimal, valid = goose_wire_number::scan(owner.bytes[(token.a as i64)..((token.a + token.b) as i64)], ws);

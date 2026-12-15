@@ -1,4 +1,5 @@
 import std;
+import base64;
 import adapters;
 import model;
 import error;
@@ -34,6 +35,9 @@ fn base64_profiles() {
     base64_roundtrip(bytes, "-_8=", url);
     base64_roundtrip(bytes, "+/8", unpadded);
     base64_roundtrip(bytes, "-_8", url_unpadded);
+    base64_roundtrip(bytes[..1], "-w==", url);
+    base64_roundtrip(bytes[..1], "-w", url_unpadded);
+    base64_roundtrip("foob", "Zm9vYg", unpadded);
     for text in ["Zh==", "Zm9=", "Zg", "Zg=", "Zg===", "Z===", "====", "=AAA", "AA=A", "AA==AAAA", "Zg==\n", "Z g==", "-_8="] {
         var ws = goose_wire_workspace::DecodeWorkspace {};
         var out: u8[>..] = [0xA5];
@@ -88,14 +92,14 @@ fn base64_profiles() {
     // Exhaust all forbidden unused bits, in both partial-quantum sizes.
     for low in 1..16 {
         var local = goose_wire_workspace::DecodeWorkspace {};
-        var text: u8[4] = ['Z', goose_wire_adapters::base64_symbol((32 + low) as u8, goose_wire_adapters::Base64Alphabet.Standard), '=', '='];
+        var text: u8[4] = ['Z', base64::symbol((32 + low) as u8), '=', '='];
         var decoded: u8[>..] = [];
         assert(!goose_wire_adapters::base64_decode(decoded, text, local));
         assert(local.error.offset == 1 && decoded.len == 0);
     }
     for low in 1..4 {
         var local = goose_wire_workspace::DecodeWorkspace {};
-        let text: u8[4] = ['Z', 'm', goose_wire_adapters::base64_symbol((60 + low) as u8, goose_wire_adapters::Base64Alphabet.Standard), '='];
+        let text: u8[4] = ['Z', 'm', base64::symbol((60 + low) as u8), '='];
         var decoded: u8[>..] = [];
         assert(!goose_wire_adapters::base64_decode(decoded, text, local));
         assert(local.error.offset == 2 && decoded.len == 0);

@@ -128,15 +128,11 @@ fn shift_right(a: Int128, count: u32) -> Int128 {
                     (a.hi >> count) | (fill << (64 - count)) };
 }
 
-// Internal modular sum plus carry; every intermediate fits a native u64.
+// Internal modular sum plus carry. The global primitive operates on u64 limbs.
 fn add_carry(a: UInt128, b: UInt128) -> UInt128, bool {
-    let low0 = (a.lo & 0xFFFFFFFF) + (b.lo & 0xFFFFFFFF);
-    let low1 = (a.lo >> 32) + (b.lo >> 32) + (low0 >> 32);
-    let carry = low1 >> 32;
-    let high0 = (a.hi & 0xFFFFFFFF) + (b.hi & 0xFFFFFFFF) + carry;
-    let high1 = (a.hi >> 32) + (b.hi >> 32) + (high0 >> 32);
-    return UInt128 { (low1 << 32) | (low0 & 0xFFFFFFFF),
-                     (high1 << 32) | (high0 & 0xFFFFFFFF) }, high1 >> 32 != 0;
+    let lo, carry = ::add_carry(a.lo, b.lo, 0);
+    let hi, overflow = ::add_carry(a.hi, b.hi, carry);
+    return UInt128 { lo, hi }, overflow != 0;
 }
 
 // Checked arithmetic returns zero and false, never a wrapped result.
@@ -155,10 +151,10 @@ fn add(a: Int128, b: Int128) -> Int128, bool {
 }
 
 fn subtract(a: UInt128, b: UInt128) -> UInt128, bool {
-    if compare(a, b) < 0 { return UInt128 { 0, 0 }, false; }
-    if a.lo >= b.lo { return UInt128 { a.lo - b.lo, a.hi - b.hi }, true; }
-    return UInt128 { 0xFFFFFFFFFFFFFFFF - (b.lo - a.lo) + 1,
-                     a.hi - b.hi - 1 }, true;
+    let lo, borrow = sub_borrow(a.lo, b.lo, 0);
+    let hi, underflow = sub_borrow(a.hi, b.hi, borrow);
+    if underflow != 0 { return UInt128 { 0, 0 }, false; }
+    return UInt128 { lo, hi }, true;
 }
 
 // Bitwise two's-complement negation is defined even for the signed minimum.
@@ -176,12 +172,12 @@ fn negate(value: Int128) -> Int128, bool {
 }
 
 fn subtract(a: Int128, b: Int128) -> Int128, bool {
-    let bits, carry = add_carry(UInt128 { a.lo, a.hi },
-                               negate_bits(UInt128 { b.lo, b.hi }));
-    if ((a.hi ^ b.hi) & (a.hi ^ bits.hi)) >> 63 != 0 {
+    let lo, borrow = sub_borrow(a.lo, b.lo, 0);
+    let hi, underflow = sub_borrow(a.hi, b.hi, borrow);
+    if ((a.hi ^ b.hi) & (a.hi ^ hi)) >> 63 != 0 {
         return Int128 { 0, 0 }, false;
     }
-    return Int128 { bits.lo, bits.hi }, true;
+    return Int128 { lo, hi }, true;
 }
 
 fn magnitude(value: Int128) -> UInt128 {
@@ -199,12 +195,13 @@ fn signed_magnitude(value: UInt128, negative: bool) -> Int128, bool {
 }
 
 fn multiply_ten(a: UInt128) -> UInt128, bool {
-    let carry, lo = float_text::mul_wide(a.lo, 10);
-    let overflow, hi = float_text::mul_wide(a.hi, 10);
-    if overflow != 0 || hi > 0xFFFFFFFFFFFFFFFF - carry {
+    let carry, lo = mul_wide(a.lo, 10);
+    let overflow, product = mul_wide(a.hi, 10);
+    let hi, overflow_sum = ::add_carry(product, carry, 0);
+    if overflow != 0 || overflow_sum != 0 {
         return UInt128 { 0, 0 }, false;
     }
-    return UInt128 { lo, hi + carry }, true;
+    return UInt128 { lo, hi }, true;
 }
 
 fn multiply_ten(a: Int128) -> Int128, bool {
@@ -272,14 +269,15 @@ fn parse_signed_decimal(text: const u8[:]) -> Int128, bool {
 }
 
 fn append_decimal<A>(out: A&, value: UInt128) {
-    var digits: u8[..39] = [];
+    // After at most 20 divisions (10^20 > 2^64), the prefix fits in u64.
+    var digits: u8[..20] = [];
     var remaining = value;
-    while true {
+    while remaining.hi != 0 {
         let quotient, remainder = divide_ten(remaining);
         digits.push(('0' + remainder) as u8);
         remaining = quotient;
-        if remaining.lo == 0 && remaining.hi == 0 { break; }
     }
+    format_uint(out, remaining.lo);
     var i = digits.len;
     while i > 0 { i--; out.push(digits[i]); }
 }

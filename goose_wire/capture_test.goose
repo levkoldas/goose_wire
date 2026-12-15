@@ -70,15 +70,17 @@ fn capture_roundtrip() {
             var outputws = goose_wire_workspace::DecodeWorkspace {};
             assert(goose_wire_encode::begin(encoder, outputws, goose_wire_model::Limits {}));
             assert(goose_wire_encode::begin_compound(encoder, outputws, goose_wire_model::MAP, true, 2, 0));
-            var names: goose_wire_capture::OutputName[>..] = [];
+            var names = goose_wire_capture::OutputNames {};
             assert(goose_wire_capture::emit_members(encoder, outputws, result.value, names));
+            goose_wire_capture::release_names(names, outputws);
             assert(goose_wire_encode::end_compound(encoder, outputws) && goose_wire_encode::finish(encoder, outputws));
             assert(encoder.output == "{\"z\":[true,null,1.25],\"\":{\"a\":7}}");
             assert(outputws.accounting.model_tokens == 0);
             var collisionws = goose_wire_workspace::DecodeWorkspace {};
-            var occupied: goose_wire_capture::OutputName[>..] = [];
+            var occupied = goose_wire_capture::OutputNames {};
             assert(goose_wire_capture::admit_name(occupied, "z", collisionws));
             assert(!goose_wire_capture::admit_members(collisionws, result.value, occupied));
+            goose_wire_capture::release_names(occupied, collisionws);
             assert(collisionws.error.category == goose_wire_error::Category.DuplicateField);
             assert(collisionws.error.path.len == 1 && collisionws.error.path[0].kind == goose_wire_error::SegmentKind.Key);
             assert(collisionws.error.path[0].excerpt == "z");
@@ -171,12 +173,21 @@ fn retained_only_names() {
             assert(key_equals(entry_at(result.value.entries, 0), "z", ws) && key_equals(entry_at(result.value.entries, 1), "plain", ws));
             var encoder = goose_wire_direct_json::Encoder {};
             var outputws = goose_wire_workspace::DecodeWorkspace {};
-            var names: goose_wire_capture::OutputName[>..] = [];
+            var names = goose_wire_capture::OutputNames {};
             assert(goose_wire_encode::begin(encoder, outputws, goose_wire_model::Limits {}));
             assert(goose_wire_encode::begin_compound(encoder, outputws, goose_wire_model::MAP, true, 2, 0));
             assert(goose_wire_capture::emit_members(encoder, outputws, result.value, names));
+            goose_wire_capture::release_names(names, outputws);
             assert(goose_wire_encode::end_compound(encoder, outputws) && goose_wire_encode::finish(encoder, outputws));
             assert(encoder.output == "{\"z\":7,\"plain\":true}");
+            var preflight = goose_wire_capture::OutputNames {};
+            var checked = goose_wire_workspace::DecodeWorkspace {};
+            assert(goose_wire_capture::admit_members(checked, result.value, preflight));
+            goose_wire_borrowed::retire(owner);
+            assert(!goose_wire_capture::admit_name(preflight, "z", checked));
+            assert(checked.error.category == goose_wire_error::Category.APIState);
+            goose_wire_capture::release_names(preflight, checked);
+            assert(checked.accounting.scratch_bytes == 0);
         }
     }
 }
@@ -215,7 +226,50 @@ fn binary_values() {
         }
     }
 }
+fn wide_names() {
+    var input: u8[>..] = [];
+    for i in 1024 { format(input, "field", 100000 + i); }
+    for reverse in [false, true] {
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        ws.limits.key_work = 150000;
+        var names = goose_wire_capture::OutputNames {};
+        for i in 1024 {
+            let at = (if reverse { 1023 - i } else { i }) * 11;
+            assert(goose_wire_capture::admit_name(names, input[at..at + 11], ws));
+        }
+        assert(ws.accounting.scratch_bytes == ws.accounting.scratch_components.duplicate_indexes);
+        assert(!goose_wire_capture::admit_name(names, "field100511", ws));
+        assert(ws.error.category == goose_wire_error::Category.DuplicateField);
+        goose_wire_capture::release_names(names, ws);
+        assert(ws.accounting.scratch_bytes == 0 && ws.accounting.scratch_components.duplicate_indexes == 0);
+    }
+}
+fn mixed_names() {
+    // Exercise both double rotations with keys that differ only after a
+    // complete comparison block. Every displaced key must remain findable.
+    var input: u8[>..] = [];
+    for i in 17 {
+        for j in 64 { input.push('a'); }
+        format(input, "suffix", 100 + i);
+    }
+    for wanted in 17 {
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        var names = goose_wire_capture::OutputNames {};
+        assert(goose_wire_capture::admit_name(names, "", ws));
+        for i in 17 {
+            let at = (i * 7 % 17) * 73;
+            assert(goose_wire_capture::admit_name(names, input[at..at + 73], ws));
+        }
+        let at = wanted * 73;
+        assert(!goose_wire_capture::admit_name(names, input[at..at + 73], ws));
+        assert(ws.error.category == goose_wire_error::Category.DuplicateField);
+        goose_wire_capture::release_names(names, ws);
+        assert(ws.accounting.scratch_bytes == 0);
+    }
+}
 fn main() {
+    wide_names();
+    mixed_names();
     capture_roundtrip();
     strict_and_budgeted();
     retained_names();

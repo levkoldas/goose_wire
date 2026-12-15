@@ -119,7 +119,7 @@ fn check(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
 fn make(value: goose_wire_tape::ValueRef, ws: goose_wire_workspace::DecodeWorkspace&,
         borrowing: goose_wire_borrowed::Context = goose_wire_borrowed::Context.None) -> Cursor, bool {
     let readable = if value.owner.domain == goose_wire_model::Domain.Model { value.owner.model_human_readable }
-        else { value.owner.format == goose_wire_model::Format.JSON };
+        else { goose_wire_model::capabilities(value.owner.format).human_readable };
     let result = Cursor { value, ws.cursors.len as u32, ws.generation, ws.cursor_identity, ws.identity, readable, borrowing };
     let token, ok = goose_wire_tape::read(value, ws);
     if !ok { return result, false; }
@@ -207,9 +207,22 @@ fn mismatch(ws: goose_wire_workspace::DecodeWorkspace&, expected: u8, observed: 
     }
     return goose_wire_workspace::fail(ws, goose_wire_error::Category.TypeMismatch, 0, "unexpected model kind");
 }
+// Project only at the typed read. Dynamic access, text targets and map
+// iteration keep the original spelling and never pay for type inference.
+fn text_scalar(cursor: Cursor, kind: u8) -> bool {
+    if kind != goose_wire_model::TEXT || (cursor.value.owner.profile & goose_wire_model::TEXT_RECORD) == 0 { return false; }
+    let format = cursor.value.owner.format;
+    return format == goose_wire_model::Format.URLEncoded || format == goose_wire_model::Format.CSV || format == goose_wire_model::Format.TSV;
+}
 fn boolean(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> bool, bool {
     let token, ok = peek(cursor, ws);
     if !ok { return false, false; }
+    if text_scalar(cursor, token.kind) {
+        let bytes, valid = goose_wire_tape::bytes(cursor.value, ws);
+        if !valid || !goose_wire_workspace::work(ws, min(5, token.b), 0) { return false, false; }
+        if bytes == "true" { return true, consume(cursor, ws); }
+        if bytes == "false" { return false, consume(cursor, ws); }
+    }
     if token.kind != goose_wire_model::BOOL {
         mismatch_value(cursor, ws, goose_wire_model::BOOL, token.kind);
         return false, false;
@@ -245,7 +258,7 @@ fn unsigned128(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> go
         let converted, valid = goose_wire_integer::to_unsigned(goose_wire_integer::Int128 { token.a, token.b });
         value = converted;
         fits = valid;
-    } else if token.kind == goose_wire_model::DECIMAL {
+    } else if token.kind == goose_wire_model::DECIMAL || text_scalar(cursor, token.kind) {
         let text, valid = integer_decimal(cursor.value, ws);
         if !valid { return value, false; }
         let converted, accepted = goose_wire_integer::parse_decimal(text);
@@ -277,7 +290,7 @@ fn signed128(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> goos
         let converted, valid = goose_wire_integer::to_signed(goose_wire_integer::UInt128 { token.a, token.b });
         value = converted;
         fits = valid;
-    } else if token.kind == goose_wire_model::DECIMAL {
+    } else if token.kind == goose_wire_model::DECIMAL || text_scalar(cursor, token.kind) {
         let text, valid = integer_decimal(cursor.value, ws);
         if !valid { return value, false; }
         let converted, accepted = goose_wire_integer::parse_signed_decimal(text);
@@ -466,7 +479,7 @@ fn float32(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> f32, b
     if token.kind == goose_wire_model::F16 { value = goose_wire_number::widen_half(token.a as u16); }
     else if token.kind == goose_wire_model::F32 { value = binary::f32_of_bits(token.a as u32); }
     else if token.kind == goose_wire_model::F64 { value = binary::f64_of_bits(token.a) as f32; }
-    else if token.kind == goose_wire_model::DECIMAL {
+    else if token.kind == goose_wire_model::DECIMAL || text_scalar(cursor, token.kind) {
         let text, text_ok = goose_wire_tape::bytes(cursor.value, ws);
         if !text_ok { return 0.0, false; }
         let parsed, valid = goose_wire_number::parse_f32(text, ws);
@@ -485,7 +498,7 @@ fn float64(cursor: Cursor, ws: goose_wire_workspace::DecodeWorkspace&) -> f64, b
     if token.kind == goose_wire_model::F16 { value = goose_wire_number::widen_half(token.a as u16); }
     else if token.kind == goose_wire_model::F32 { value = binary::f32_of_bits(token.a as u32); }
     else if token.kind == goose_wire_model::F64 { value = binary::f64_of_bits(token.a); }
-    else if token.kind == goose_wire_model::DECIMAL {
+    else if token.kind == goose_wire_model::DECIMAL || text_scalar(cursor, token.kind) {
         let text, text_ok = goose_wire_tape::bytes(cursor.value, ws);
         if !text_ok { return 0.0, false; }
         let parsed, valid = goose_wire_number::parse_f64(text, ws);

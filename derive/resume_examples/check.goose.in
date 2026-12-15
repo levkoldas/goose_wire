@@ -280,7 +280,7 @@ fn encode_borrowed_input(value: resume_consumer_fixture::BorrowedRecord&) {
         sink.allow = true;
     }
     assert(suspensions > 2 && sink.bytes == "{\"child\":{\"text\":\"C\",\"number\":0},\"items\":[{\"text\":\"Ada\",\"number\":0},{\"text\":\"B\",\"number\":0}],\"enabled\":true}");
-    assert(state.flags.len == 0 && state.names.len == 0 && state.name_bytes.len == 0 && ws.accounting.scratch_bytes == 0);
+    assert(state.flags.len == 0 && state.frames.len == 0 && ws.accounting.scratch_components.duplicate_indexes == 0 && ws.accounting.scratch_bytes == 0);
     // The same frozen input remains usable while a second state cancels and
     // reclaims every scratch buffer after a real output suspension.
     var cancelled_encoder = goose_wire_direct_json::Encoder {};
@@ -291,7 +291,7 @@ fn encode_borrowed_input(value: resume_consumer_fixture::BorrowedRecord&) {
     assert(goose_wire_generated::@@BORROWED_ENCODE_RESUME@@(cancelled, cancelled_encoder, cancelled_ws, blocked_lease, goose_wire_model::Limits {}, poll) == goose_wire_stream::DrainStatus.NeedOutput);
     assert(!goose_wire_generated::@@BORROWED_CANCEL_ENCODE@@(cancelled, cancelled_encoder, cancelled_ws));
     assert(value.child.text == "C" && value.items.len == 2 && cancelled_ws.error.category == goose_wire_error::Category.Cancelled);
-    assert(cancelled.flags.len == 0 && cancelled.names.len == 0 && cancelled.name_bytes.len == 0 && cancelled_ws.accounting.scratch_bytes == 0);
+    assert(cancelled.flags.len == 0 && cancelled.frames.len == 0 && cancelled_ws.accounting.scratch_components.duplicate_indexes == 0 && cancelled_ws.accounting.scratch_bytes == 0);
 }
 fn borrowed_splits() {
     let input = "{\"items\":[{\"text\":\"A\\u0064a\"},{\"text\":\"B\"}],\"child\":{\"text\":\"C\"}}";
@@ -569,7 +569,10 @@ fn codec_error_precedes_document_cleanup() {
     match result { Error failure => assert(failure.error.category == goose_wire_error::Category.Range), _ => abort("model error replaced by cleanup error") }
     assert(document.retired && parsews.error.category == goose_wire_error::Category.APIState);
     assert(codecws.error.category == goose_wire_error::Category.Range && codecws.accounting.scratch_bytes == 0);
-    assert(goose_wire_tape::truncate(document, parsews, 0, 0, 0));
+    assert(!document.published && document.tokens.len == 0 && document.bytes.len == 0 && document.spans.len == 0);
+    assert(document.billing_workspace == 0 && document.billed_bytes == 0 && document.billed_tokens == 0);
+    assert(parsews.accounting.scratch_bytes == 0 && parsews.accounting.result_bytes == 0 && parsews.accounting.retained_tokens == 0);
+    assert(!goose_wire_tape::truncate(document, parsews, 0, 0, 0));
 }
 fn encode_captured_owned(value: capture_fixture::Owned&, expected: const u8[:], collision: bool = false, require_replay: bool = false) {
     var encoder = goose_wire_direct_json::Encoder {};
@@ -582,6 +585,8 @@ fn encode_captured_owned(value: capture_fixture::Owned&, expected: const u8[:], 
     loop {
         let result = goose_wire_generated::@@CAPTURE_OWNED_ENCODE_RESUME@@(state, encoder, ws, lease, goose_wire_model::Limits {}, poll);
         assert(ws.path.len == 0 && ws.accounting.model_tokens == 0 && capture_fixture::predicates == 1);
+        // Only the backend's live keys can remain after preflight, even on WouldBlock.
+        assert(ws.accounting.scratch_components.duplicate_indexes == encoder.keys.len as u64 * storage_size(goose_wire_direct_json::Key {}));
         if collision {
             assert(result == goose_wire_stream::DrainStatus.Error && ws.error.category == goose_wire_error::Category.DuplicateField);
             assert(sink.bytes.len == 0 && ws.error.path.len == 2 && ws.error.path[0].excerpt == "extras" && ws.error.path[1].excerpt == "wire");

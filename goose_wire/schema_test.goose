@@ -1,5 +1,5 @@
 // Run from repository root:
-// goose-v2026.4-linux-x64/goose goose_wire/schema_test.goose --stdlib goose-v2026.4-linux-x64/stdlib
+// compiler/build/reproducible/goose run goose_wire/schema_test.goose --offline
 // Each output line is an independent-validator fixture; no application hooks
 // are called by schema export. See tests/schema_validate.py for validation.
 import std;

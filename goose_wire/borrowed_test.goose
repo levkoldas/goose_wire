@@ -7,6 +7,7 @@ import decode;
 import raw;
 import borrowed;
 import json_format;
+import json_dialect;
 import cbor;
 
 struct Person { name: goose_wire_borrowed::BorrowedText }
@@ -114,5 +115,61 @@ fn main() {
     chunked_bytes();
     replaced_owners();
     stale_cursor();
+    bounded_borrows();
+    identifier_borrows();
     print("borrowed input/retained provenance, owner lifetimes and stale cursor fixtures passed");
+}
+fn bounded_borrows() {
+    var input: u8[1026] = ['a'; 1026];
+    input[0] = '"';
+    input[1025] = '"';
+    var lease = goose_wire_raw::InputLease { input, 23 };
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var document = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json::parse_document(input, document, parsews));
+    assert(goose_wire_workspace::configure_test_cancellation(ws, 257));
+    let span, ok = goose_wire_borrowed::retain(goose_wire_tape::root(document), goose_wire_model::TEXT, lease, retained, ws, 0);
+    assert(!ok && ws.error.category == goose_wire_error::Category.Cancelled && ws.accounting.cancellation_probe_work == 512);
+    assert(retained.used == 0 && ws.accounting.result_bytes == 0);
+    for text in [true, false] {
+        assert(goose_wire_workspace::reset(ws));
+        let prefix, kept = goose_wire_borrowed::retain_content("P", retained, ws);
+        assert(kept);
+        let before = retained.used;
+        let decoded = retained.decoded_text;
+        assert(goose_wire_workspace::configure_test_cancellation(ws, 257));
+        let partial, copied = goose_wire_borrowed::retain_content(input, retained, ws, text);
+        assert(!copied && ws.error.category == goose_wire_error::Category.Cancelled);
+        assert(retained.used == before && retained.decoded_text == decoded);
+        assert(ws.accounting.result_bytes == 1 && ws.accounting.result_components.decoded_text == 1);
+        assert(goose_wire_workspace::reset(ws));
+        let previous, readable = goose_wire_borrowed::view(prefix, ws);
+        assert(readable && previous.bytes == "P");
+        let complete, accepted = goose_wire_borrowed::retain_content(input, retained, ws, text);
+        let value, valid = goose_wire_borrowed::view(complete, ws);
+        assert(accepted && valid && value.bytes == input && previous.bytes == "P");
+    }
+}
+fn identifier_borrows() {
+    let input = "xx{π:0,\\u0061:1,'key':2}";
+    var lease = goose_wire_raw::InputLease { input, 24 };
+    var retained = goose_wire_borrowed::RetainedTextOwner {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parsews = goose_wire_workspace::DecodeWorkspace {};
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    assert(goose_wire_json_dialect::parse_document(input[2..], doc, parsews));
+    for name, i in ["π", "a", "key"] {
+        let key = goose_wire_tape::ValueRef { doc, doc.epoch, (i * 2 + 1) as u32 };
+        let span, ok = goose_wire_borrowed::retain(key, goose_wire_model::TEXT, lease, retained, ws, 2);
+        assert(ok);
+        match span {
+            Input borrowed => { assert(i != 1); },
+            Retained copied => { assert(i == 1); },
+        }
+        let value, valid = goose_wire_borrowed::view(span, ws);
+        assert(valid && value.bytes == name);
+    }
+    assert(retained.used == 1 && ws.accounting.result_bytes == 1);
 }

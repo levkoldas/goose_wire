@@ -197,6 +197,11 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
         if !node.reachable { continue; }
         if !goose_wire_derive_graph::charge(graph) { return false; }
         let kind = goose_wire_derive_input::string(meta, node.record, "kind");
+        // The compiler graph can include unreachable declarations. The model
+        // recorder and both directional descriptors must use the same dense IDs.
+        if kind == "struct" || kind == "enum" || kind == "reference" {
+            format(out, "let model_type_", native_id, ": u32 = ", ids[native_id], ";\n");
+        }
         let name = store(runtime, goose_wire_derive_input::string(meta, node.record, "spelling"));
         var item = goose_wire_descriptor::TypeDescriptor { id: ids[native_id], kind: native_kind(meta, node.record), name_offset: name.offset, name_length: name.length,
             capabilities: (if node.serialize { 1 as u64 } else { 0 as u64 }) | (if node.deserialize { 2 as u64 } else { 0 as u64 }), ownership: node.ownership, size_class: size_class(meta, node.record) };

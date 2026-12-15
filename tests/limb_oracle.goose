@@ -145,7 +145,7 @@ fn operation(op: const u8[:], left: const u8[:], right: const u8[:], n: u32, out
     if op == "uadd" { let v, ok = goose_wire_integer::add(a, b); checked(out, v, ok); }
     else if op == "sadd" { let v, ok = goose_wire_integer::add(sa, sb); checked(out, v, ok); }
     else if op == "wide" {
-        let hi, lo = float_text::mul_wide(a.lo, b.lo);
+        let hi, lo = mul_wide(a.lo, b.lo);
         checked(out, goose_wire_integer::UInt128 { lo, hi }, true);
     }
     else if op == "usub" { let v, ok = goose_wire_integer::subtract(a, b); checked(out, v, ok); }

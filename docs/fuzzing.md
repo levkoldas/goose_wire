@@ -4,10 +4,12 @@ Parsing, scalar/block equivalence, partitions, replay/skip, numeric conversions
 and named metamorphic assertions execute in `fuzz/main.goose`. Python constructs
 fixtures, schedules native processes and consumes native edge feedback. No
 Python parser decides whether a mutated payload is valid.
+The four-format campaigns below target JSON, CBOR, MessagePack and Postcard.
+They do not imply coverage of the [other codecs](formats.md).
 
 ## Build and run campaigns
 
-Use the [native build](build.md) and Clang on Linux. Run these commands from
+Use the [development build](build.md#development-and-release-build) and Clang on Linux. Run these commands from
 the repository root; save reports and failure directories before rerunning.
 
 ```sh

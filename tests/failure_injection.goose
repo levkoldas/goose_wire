@@ -153,11 +153,12 @@ fn borrow_text(ws: goose_wire_workspace::DecodeWorkspace&, input: const u8[:], c
             }
         }
     }
-    // A failed final cursor consumption can leave caller-owned retained text.
-    assert(ws.accounting.result_bytes == retained.bytes.len as u64);
-    let retained_bytes = retained.bytes.len as u64;
-    retained.bytes.resize(0, 0);
+    // Unpublished high-water storage is reusable, not part of the live result.
+    assert(ws.accounting.result_bytes == retained.used && ws.accounting.result_components.decoded_text == retained.used);
+    let retained_bytes = retained.used;
+    assert(retained_bytes <= retained.bytes.len as u64 && (retained_bytes == 0 || (copied && retained_bytes == 3)));
     assert(goose_wire_workspace::release_result(ws, retained_bytes, 0));
+    assert(goose_wire_workspace::release_component(ws, goose_wire_model::MemoryComponent.DecodedText, retained_bytes, true, 0));
     assert(goose_wire_workspace::restore(ws, saved));
     assert(ws.accounting.scratch_bytes == 0 && ws.cursors.len == 0);
     return ok;
@@ -245,13 +246,13 @@ fn emit<E>(encoder: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
 // caller-owned/live. Explicitly discard those owners before releasing the bill.
 fn discard(encoder: goose_wire_direct_json::Encoder&, ws: goose_wire_workspace::DecodeWorkspace&) {
     assert(ws.accounting.result_bytes == encoder.output.len as u64);
-    assert(ws.accounting.scratch_bytes == ws.frames.len as u64 * 30 + encoder.keys.len as u64 * 24);
+    assert(ws.accounting.scratch_bytes == ws.frames.len as u64 * 30 + encoder.keys.len as u64 * storage_size(goose_wire_direct_json::Key {}));
     if !encoder.complete && encoder.workspace_id == ws.identity {
         assert(!goose_wire_encode::abort(encoder, ws));
     } else {
         let bytes = encoder.output.len as u64;
         encoder.output.resize(0, 0);
-        encoder.keys.resize(0, goose_wire_direct_json::Key { 0, 0, 0 });
+        encoder.keys.clear();
         assert(goose_wire_workspace::release_result(ws, bytes, 0));
         assert(goose_wire_workspace::restore(ws, goose_wire_workspace::Mark { 0, 0, 0, 0, 0, 0, 0, 0 }));
     }

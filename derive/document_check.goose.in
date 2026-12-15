@@ -1,0 +1,139 @@
+import std;
+import .models;
+import .codecs;
+import goose_wire.api;
+import goose_wire.model;
+import goose_wire.error;
+import goose_wire.tape;
+import goose_wire.workspace;
+import goose_wire.descriptor;
+import goose_wire.schema;
+import goose_wire.toml;
+import goose_wire.delimited;
+import goose_wire.json_dialect;
+import goose_wire.ndjson;
+import goose_wire.urlencoded;
+import goose_wire.ini;
+import goose_wire.yaml;
+import goose_wire.xml;
+import goose_wire.bson;
+import goose_wire.bincode;
+import goose_wire.borsh;
+import goose_wire.ron;
+import goose_wire.kdl;
+import goose_wire.flexbuffers;
+import goose_wire.ion;
+import goose_wire.smile;
+import goose_wire.ubjson;
+namespace m = goose_wire_model;
+namespace t = goose_wire_tape;
+namespace w = goose_wire_workspace;
+namespace d = goose_wire_descriptor;
+namespace s = goose_wire_schema;
+namespace api = goose_wire_api;
+
+fn sample() -> document_fixture::Record {
+    return document_fixture::Record { -257, m::Text { "A, B & café" }, true };
+}
+fn check(value: const document_fixture::Record&) {
+    assert(value.id == -257 && value.label.bytes == "A, B & café" && value.active);
+}
+fn check(value: const document_fixture::Event&) {
+    match value { Update data => assert(data.delta.value == -9 && data.active), Idle => abort("wrong event variant") }
+}
+fn check(value: const document_fixture::Command&) {
+    match value { Set data => assert(data.key.value == 17) }
+}
+fn check(rows: const document_fixture::Record[]&) {
+    assert(rows.len == 2);
+    for row in rows { check(row); }
+}
+fn roundtrip<Outcome, T, O, Encode, Decode, Write, Parse>(value: T&, target: m::Format, options: O) {
+    print(m::format_name(target));
+    var writer = w::DecodeWorkspace {};
+    let encoded = api::to_document_bytes(value, target, writer, writer.limits, options, Encode, Write);
+    match encoded {
+        Error failure => abort(failure.error.detail),
+        Value bytes => {
+            assert(bytes.value.len != 0 && writer.accounting.result_bytes == bytes.value.len);
+            assert(writer.accounting.scratch_bytes == 0 && writer.accounting.retained_tokens == 0);
+            var parser = w::DecodeWorkspace {};
+            var reader = w::DecodeWorkspace {};
+            let decoded = api::from_document_bytes<Outcome>(bytes.value, parser, reader, options, Parse, Decode);
+            assert(parser.accounting.result_bytes == 0 && parser.accounting.scratch_bytes == 0);
+            assert(w::reset(parser) && w::reset(reader));
+            match decoded { Error failure => abort(failure.error.detail), Value item => check(item.value) }
+            var limited = w::DecodeWorkspace {};
+            let failed = api::to_document_bytes(value, target, limited,
+                m::Limits { result_bytes: bytes.value.len as u64 - 1 }, options, Encode, Write);
+            match failed { Error reason => assert(reason.error.category == goose_wire_error::Category.LimitExceeded), Value ok => abort("ignored result limit") }
+            assert(limited.accounting.result_bytes == 0 && limited.accounting.scratch_bytes == 0 && limited.accounting.retained_tokens == 0);
+        },
+    }
+}
+fn xml_model(input: const u8[:], doc: t::DocumentOwner&, ws: w::DecodeWorkspace&, options: goose_wire_xml::Options) -> bool {
+    return goose_wire_xml::parse_model(input, doc, ws);
+}
+fn directed(writer: d::DescriptorGraph&, reader: d::DescriptorGraph&) {
+    var id = record_id();
+    fn write_bin(root: t::ValueRef, out: u8[>..<]&, ws: w::DecodeWorkspace&, options: goose_wire_bincode::Options) -> bool {
+        return goose_wire_bincode::write_value(root, writer, id, out, ws, options);
+    }
+    fn parse_bin(input: const u8[:], doc: t::DocumentOwner&, ws: w::DecodeWorkspace&, options: goose_wire_bincode::Options) -> bool {
+        return goose_wire_bincode::parse_document(input, reader, id, doc, ws, options);
+    }
+    fn write_borsh(root: t::ValueRef, out: u8[>..<]&, ws: w::DecodeWorkspace&, options: goose_wire_borsh::Options) -> bool {
+        return goose_wire_borsh::write_value(root, writer, id, out, ws, options);
+    }
+    fn parse_borsh(input: const u8[:], doc: t::DocumentOwner&, ws: w::DecodeWorkspace&, options: goose_wire_borsh::Options) -> bool {
+        return goose_wire_borsh::parse_document(input, reader, id, doc, ws, options);
+    }
+    fn parse_ron(input: const u8[:], doc: t::DocumentOwner&, ws: w::DecodeWorkspace&, options: goose_wire_ron::Options) -> bool {
+        return goose_wire_ron::parse_typed(input, reader, id, doc, ws, options);
+    }
+    record(m::Format.RON, goose_wire_ron::Options {}, goose_wire_ron::write_value, parse_ron);
+    record(m::Format.Bincode, goose_wire_bincode::Options {}, write_bin, parse_bin);
+    record(m::Format.Borsh, goose_wire_borsh::Options {}, write_borsh, parse_borsh);
+    id = event_id();
+    event(m::Format.Bincode, goose_wire_bincode::Options {}, write_bin, parse_bin);
+    event(m::Format.Borsh, goose_wire_borsh::Options {}, write_borsh, parse_borsh);
+    // Internal tags encode a record, not a native RON constructor.
+    event(m::Format.RON, goose_wire_ron::Options {}, goose_wire_ron::write_value, goose_wire_ron::parse_document);
+    id = command_id();
+    command(m::Format.RON, goose_wire_ron::Options {}, goose_wire_ron::write_value, parse_ron);
+    command(m::Format.RON, goose_wire_ron::Options { extensions: goose_wire_ron::UNWRAP_NEWTYPES }, goose_wire_ron::write_value, parse_ron);
+}
+fn main() {
+    record(m::Format.TOML, goose_wire_toml::Options {}, goose_wire_toml::write_value, goose_wire_toml::parse_document);
+    for target in [m::Format.CSV, m::Format.TSV] {
+        table(target, goose_wire_delimited::Options { format: target, headers: true }, goose_wire_delimited::write_value, goose_wire_delimited::parse_document);
+    }
+    for target in [m::Format.JSON5, m::Format.JSONC] {
+        record(target, goose_wire_json_dialect::Options { format: target }, goose_wire_json_dialect::write_value, goose_wire_json_dialect::parse_document);
+    }
+    table(m::Format.NDJSON, goose_wire_ndjson::Options {}, goose_wire_ndjson::write_value, goose_wire_ndjson::parse_document);
+    record(m::Format.URLEncoded, goose_wire_urlencoded::Options { record: true }, goose_wire_urlencoded::write_value, goose_wire_urlencoded::parse_document);
+    record(m::Format.INI, goose_wire_ini::Options {}, goose_wire_ini::write_value, goose_wire_ini::parse_document);
+    record(m::Format.YAML, goose_wire_yaml::Options {}, goose_wire_yaml::write_value, goose_wire_yaml::parse_document);
+    record(m::Format.XML, goose_wire_xml::Options {}, goose_wire_xml::write_value, xml_model);
+    record(m::Format.BSON, goose_wire_bson::Options {}, goose_wire_bson::write_value, goose_wire_bson::parse_document);
+    var writer = d::DescriptorGraph {};
+    var reader = d::DescriptorGraph {};
+    var ws = w::DecodeWorkspace {};
+    var schema = s::Options {};
+    let mapping = d::MappingContext { m::Format.Model, d::MODEL_PROFILE };
+    assert(goose_wire_generated::describe(writer, schema, s::Direction.Serialization, ws, mapping));
+    assert(w::reset(ws));
+    var read_schema = s::Options {};
+    assert(goose_wire_generated::describe(reader, read_schema, s::Direction.Deserialization, ws, mapping));
+    directed(writer, reader);
+    record(m::Format.RON, goose_wire_ron::Options {}, goose_wire_ron::write_value, goose_wire_ron::parse_document);
+    record(m::Format.KDL, goose_wire_kdl::Options {}, goose_wire_kdl::write_value, goose_wire_kdl::parse_model);
+    record(m::Format.FlexBuffers, goose_wire_flexbuffers::Options {}, goose_wire_flexbuffers::write_value, goose_wire_flexbuffers::parse_document);
+    for encoding in [goose_wire_ion::Encoding.Text, goose_wire_ion::Encoding.Binary] {
+        record(m::Format.Ion, goose_wire_ion::Options { encoding: encoding }, goose_wire_ion::write_value, goose_wire_ion::parse_document);
+    }
+    record(m::Format.Smile, goose_wire_smile::Options {}, goose_wire_smile::write_value, goose_wire_smile::parse_document);
+    record(m::Format.UBJSON, goose_wire_ubjson::Options {}, goose_wire_ubjson::write_value, goose_wire_ubjson::parse_document);
+    print("Generated document and table round trips and rollback passed");
+}

@@ -74,7 +74,7 @@ def main():
         compiler = ROOT / "compiler"
         for name in ("CMakeLists.txt", "src/describe_types.h", "cmake/version.cmake"):
             provenance.required(compiler / name)
-        bootstrap = provenance.required(ROOT / "goose-v2026.4-linux-x64/goose")
+        bootstrap = provenance.required(ROOT / initial["original_distribution"]["path"] / "goose")
         environment = dict(os.environ, GOOSE_RUNTIME=str(compiler / "src/runtime"))
         inline = compiler / "src/runtime_inline.h"
         # Never embed a stale runtime header after applying local runtime patches.

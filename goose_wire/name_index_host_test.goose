@@ -20,7 +20,7 @@ fn declared_no_entropy() {
 fn native_host_key() {
     assert(!goose_wire_siphash::host_key_initialized());
     var secret: u8[16] = [0; 16];
-    assert(secure_random(secret));
+    assert(random_bytes(secret));
     var ws = goose_wire_workspace::DecodeWorkspace {};
     var owner = goose_wire_tape::DocumentOwner {};
     assert(goose_wire_json::parse_document("{\"\":0,\"a\":0,\"b\":0,\"c\":0,\"d\":0,\"e\":0,\"f\":0,\"g\":0,\"h\":0}", owner, ws));
@@ -64,7 +64,7 @@ fn main() {
     // for the actual child. Both automatic and explicit installation must work.
     assert(thread_wait(thread_spawn(native_worker, worker_id())));
     var secret: u8[16] = [0; 16];
-    assert(secure_random(secret));
+    assert(random_bytes(secret));
     assert(thread_wait(thread_spawn(configured_worker, worker_id(), secret)));
     print("native host name key conformance passed");
 }

@@ -260,9 +260,9 @@ def main():
         build = args.output.resolve().parent / "limb-sanitizer-build"
         build.mkdir(parents=True, exist_ok=True)
         generated, native = build / "limb_oracle.c", build / "limb_oracle"
-        # Exact existing fuzz/build.py recipe: all generated numeric operations
-        # and the embedded runtime are sanitizer-instrumented in the same TU.
-        flags = ["-std=c11", "-O1", "-g", "-fno-omit-frame-pointer",
+        # Goose references can point to packed fields. Reject a stronger C
+        # alignment requirement even when the sampled addresses happen to fit.
+        flags = ["-std=c11", "-O1", "-g", "-fno-omit-frame-pointer", "-Werror=align-mismatch",
                  "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
         commands = [
             [str(compiler), "-o", str(generated), str(native_source),

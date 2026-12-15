@@ -1,5 +1,6 @@
 namespace model;
 import .dependency;
+namespace dep = dependency;
 
 let width = 3;
 var default_calls: i64 = 0;
@@ -18,9 +19,12 @@ enum Cascade<X, Y, Z> { Stop, Again { next: Cascade<Y[], Z[], Z>? } }
 struct Reset<T> { next: Reset<u8[]>? }
 struct Link { value: i64, next: Link? }
 struct Defaults {
+    external: u64 = dep::initial(),
     value: i64 = next_default(),
     escaped: u8[..64] = "quote: \" newline: \n"
 }
+struct Handle { link: linear Link? }
+coro fn counter(n: i64) yield i64 { for i in n { yield i; } }
 
 enum Event {
     None,

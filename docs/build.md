@@ -1,11 +1,42 @@
 # Building goose_wire
 
-This builds the patched native Goose compiler and generates a working set of
-[example codecs](codecs.md). It does **not** run the conformance or benchmark
-suites or seal the [acceptance ledger](acceptance.md). Run the commands from
-the repository root on Linux x86_64.
+Run these commands from the repository root on Linux x86-64.
 
-## Prepare a fresh checkout
+## Application build
+
+Install Bash, Git, `jq`, GNU coreutils and findutils, CMake 3.27 or newer,
+Ninja, a C compiler and a C++20 compiler. You need network access to GitHub
+for the first fetch. No Python environment, Go, Rust, test corpora or
+prebuilt Goose distribution is required.
+
+```sh
+bash tools/build.sh
+GOOSE="$PWD/compiler/build/user/goose"
+"$GOOSE" run examples/pull_source/main.goose --offline
+"$GOOSE" run examples/recursive_pool/main.goose --offline
+bash examples/external_backend/run.sh "$GOOSE"
+```
+
+[Generate your first codecs](codecs.md#generate-application-codecs) with this
+compiler. Keep its checkout in place: it contains the standard library and
+build support files.
+
+[The script](../tools/build.sh) fetches the locked commit, applies the patch
+in a private directory and checks the source SHA-256 before installing it as
+`compiler/`. The patch includes the embedded runtime header. Reruns check the
+existing checkout offline and reuse the Ninja build. A mismatch stops the
+build without resetting or patching your files. Preserve local edits and move
+the mismatched checkout aside before retrying.
+
+## Development and release build
+
+Use this path for verification, benchmarks, fuzzing and release evidence.
+It shares `compiler/` with the application build but has its own build directory.
+It regenerates the embedded header independently and produces a working set of
+[example codecs](codecs.md). It does **not** run the conformance or benchmark
+suites or seal the [acceptance ledger](acceptance.md).
+
+### Prepare a fresh checkout
 
 1. Install Git, CPython **3.14.10** with `venv` and pip, and the tools matching
    the exact version lines in [toolchain.lock.json](../toolchain.lock.json).
@@ -18,8 +49,8 @@ the repository root on Linux x86_64.
    .venv/bin/python tools/bootstrap.py
    ```
 
-   Bootstrap verifies and extracts the upstream Goose v2026.4 Linux x64
-   distribution into `goose-v2026.4-linux-x64/`, prepares `compiler/` at the
+   Bootstrap verifies and extracts the upstream Goose v2026.6 Linux x64
+   distribution into `goose-v2026.6-linux-x64/`, prepares `compiler/` at the
    pinned revision with the local patch, and installs the JSONTestSuite,
    JSON Schema and SoftFloat checkouts under `fixtures/`. The release binary
    generates the first runtime header; it cannot replace the patched compiler.
@@ -119,10 +150,20 @@ implementations, and [fuzzing](fuzzing.md) for sanitizer and coverage campaigns.
 
 ## Why the compiler patch matters
 
+The compiler is based on [Goose `34cdaa04`](https://github.com/aardappel/goose/commit/34cdaa04f3c2577c987ac957cdbb84ceae07b7e5),
+newer than the bootstrap release. The library uses the standard library’s wide
+integer operations, Base64URL encoder and OS entropy. The exporter resolves
+file-local namespace aliases in generated defaults. It rejects linear resources and suspended
+coroutine frames rather than treating them as ordinary copyable wire data.
+
 These are compiler fixes, not serialization API workarounds. Invocation
 manifests hash the actual implementation and regression sources. The paths
 below are relative to `compiler/test/` unless marked otherwise.
 
+- **Packed arithmetic.** The runtime accepts byte-aligned output references for
+  `mul_wide`, `add_carry` and `sub_borrow`, matching Goose's packed layout.
+  The [sanitized limb oracle](../tests/limb_oracle.py) treats incompatible
+  pointer alignment as a compile error.
 - **Stored references.** A checked, completed nonrecursive callee can preserve
   known stored-slot provenance on a returned reference. Scratch shrink checks
   distinguish slot-readable stored root fields from retargetable standalone
@@ -132,6 +173,12 @@ below are relative to `compiler/test/` unless marked otherwise.
   and `errors_tc/root_stored_reference_growshrink.goose`.
 - **Deferred actions.** Conditional exits from inlined boolean functions run
   defers even without stack-watermark saves. See `codegen/defer_exits.goose`.
+  When an exit runs a deferred shrink, a slice read from a stored field
+  remains valid across cleanup of grow-shrink scratch. A returned collection
+  can also retain references to owners whose types cannot occur inside the
+  discarded elements, such as borrowed member names. Direct views into
+  discarded elements are still rejected. See `lifetimes/defer_shrink_exits.goose`
+  and the `errors_tc/defer_shrink_*` controls.
 - **Temporary holder arrays.** Loops retain known initial element roots, type
   and local owner in the existing store-provenance graph. Later mutable-element
   stores still participate in shrink checks; unknown contents keep conservative

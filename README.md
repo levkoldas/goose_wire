@@ -1,6 +1,6 @@
 # goose_wire
 
-Native [Goose](https://github.com/aardappel/goose) serialization for **JSON, CBOR, MessagePack and Postcard**.
+Native [Goose](https://github.com/aardappel/goose) serialization for **31 wire formats**, from JSON and TOML to Protocol Buffers and Parquet.
 
 Define your types in Goose. Put wire names, aliases and format choices in a small JSON policy. `goose_wire` reads the compiler’s resolved types and generates ordinary Goose functions you can inspect, compile and call. No source scraping or foreign codec runtime is involved.
 
@@ -35,19 +35,16 @@ Both spellings identify the same field. Sending both is a duplicate, not a last-
 
 ## Run an example
 
-The supported build targets **Linux x86-64** and uses a patched Goose compiler. The stock release alone lacks the type exporter and runtime support this library needs.
+On **Linux x86-64**, install Bash, Git, `jq`, GNU coreutils and findutils, CMake 3.27+, Ninja, a C compiler and a C++20 compiler. **No Python is needed** to build Goose, generate codecs or run your application.
 
 ```sh
 git clone https://github.com/levkoldas/goose_wire.git
 cd goose_wire
+bash tools/build.sh
+compiler/build/user/goose run examples/pull_source/main.goose --offline
 ```
 
-Follow [dependency setup](docs/dependencies.md) to install the pinned inputs and Python packages. Then build the compiler and try a reader that alternates between data and `WouldBlock`:
-
-```sh
-.venv/bin/python tools/build.py --jobs 1
-compiler/build/reproducible/goose run examples/pull_source/main.goose --offline
-```
+The [build script](tools/build.sh) fetches and verifies the pinned Goose source with the project patch. Stock Goose lacks the type exporter and runtime support required here. Next, [generate codecs and round-trip the record above](docs/codecs.md#generate-application-codecs).
 
 The [reader](examples/pull_source/main.goose) consumes `12345` in small chunks and delivers the number once. For a more involved example, [decode a recursive structure](examples/recursive_pool/main.goose) into a caller-owned pool or [register an external backend](examples/external_backend/).
 
@@ -56,14 +53,19 @@ The [reader](examples/pull_source/main.goose) consumes `12345` in small chunks a
 | When you need to… | Start here |
 | --- | --- |
 | Read or write an application type | [Generated codecs and field policy](docs/codecs.md) |
+| Read configuration, tabular data or a stream of records | [Text formats, CSV, TSV and NDJSON](docs/formats.md#documents-and-records) |
+| Exchange schema-bound messages or inspect a buffer in place | [Schemas and binary views](docs/formats.md#schemas-and-binary-views) |
+| Read or write columnar batches | [Arrow IPC, Parquet and ORC](docs/formats.md#columnar-batches) |
 | Inspect unknown data or retain a subtree | [Documents, leases and frozen values](docs/runtime.md#dynamic-values) |
 | Process a large array incrementally | [Root-array visitors](docs/codecs.md#root-arrays) |
 | Produce canonical bytes for hashing or signing | [JSON JCS and deterministic CBOR](docs/formats.md#canonical-graph-output-and-completion) |
 | Describe what a reader accepts or a writer emits | [Directional schemas and fidelity](docs/formats.md#descriptors-and-schema-export) |
 
-Wire formats are not interchangeable. Postcard needs a descriptor, MessagePack has distinct struct profiles, and JSON map keys must be strings or use an explicit adapter. Check the [mapping boundaries](docs/formats.md#mapping-boundaries) before choosing a representation.
+Choose the representation before generating code. A CSV row has scalar cells, a Protocol Buffers field has a stable number, and a Parquet reader can skip entire columns. The [format guide](docs/formats.md) lists the APIs, mapping limits and runnable examples.
 
 ## Development and validation
+
+Python is for the [locked development build](docs/build.md#development-and-release-build), independent correctness checks, benchmarks, fuzzing and release evidence. You can reuse the compiler checkout from the quick start.
 
 The [runtime](goose_wire/) and [generator](derive/) are written in Goose. The [compiler patch](tools/compiler.patch) applies to the exact upstream revision in [the dependency lock](requirements.lock.json). The patch is based on [Apache-2.0-licensed Goose](source-attribution/numeric/licenses/Goose-Apache-2.0.txt); the [source inventories](source-attribution/) record additional algorithm sources, licenses and test vectors.
 

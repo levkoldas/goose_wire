@@ -709,6 +709,11 @@ fn emit_byte<A>(out: A&, byte: u8, ws: goose_wire_workspace::DecodeWorkspace&) -
     let bytes: u8[1] = [byte];
     return emit(out, bytes, ws);
 }
+// An explicitly selected dialect sink may provide a nonfinite spelling.
+// Strict JSON (including JCS) has no such representation.
+fn emit_nonfinite<A>(out: A&, token: goose_wire_model::Token, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
+    return goose_wire_workspace::fail(ws, goose_wire_error::Category.Range, 0, "JSON cannot encode nonfinite floats");
+}
 fn checked_string_size(text: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&) -> u64, bool {
     if text.len as u64 > ws.limits.string_bytes {
         return 0, goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "JSON string budget exceeded");
@@ -1052,8 +1057,9 @@ fn write_walk<A>(root: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_worksp
                 } else if kind == goose_wire_model::F16 { formatted = goose_wire_number::append_f32(text, goose_wire_number::widen_half(token.a as u16)); }
                 else if kind == goose_wire_model::F32 { formatted = goose_wire_number::append_f32(text, binary::f32_of_bits(token.a as u32)); }
                 else { formatted = goose_wire_number::append_f64(text, binary::f64_of_bits(token.a)); }
-                if !formatted { return goose_wire_workspace::fail(ws, goose_wire_error::Category.Range, 0, "JSON cannot encode nonfinite floats"); }
-                if !emit(out, text, ws) { return false; }
+                if formatted {
+                    if !emit(out, text, ws) { return false; }
+                } else if !emit_nonfinite(out, token, ws) { return false; }
             } else if kind == goose_wire_model::VARIANT_UNIT {
                 if !variant_name(value, out, ws) { return false; }
             } else if map_kind(kind) || sequence_kind(kind) || kind == goose_wire_model::SOME || kind == goose_wire_model::NEWTYPE || kind == goose_wire_model::VARIANT_NEWTYPE {
@@ -1063,15 +1069,13 @@ fn write_walk<A>(root: goose_wire_tape::ValueRef, out: A&, ws: goose_wire_worksp
                 if (kind == goose_wire_model::SOME || kind == goose_wire_model::NEWTYPE || kind == goose_wire_model::VARIANT_NEWTYPE) && token.c != 1 {
                     return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, "JSON wrapper must contain exactly one value");
                 }
-                let nesting: u8 = (if map_kind(kind) || sequence_kind(kind) { 1 } else { 0 }) +
-                                  (if variant_kind(kind) { 1 } else { 0 });
-                if !goose_wire_model::within(depth, nesting, ws.limits.depth) {
-                    return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "JSON output nesting depth exceeded");
-                }
+                if variant_kind(kind) && !goose_wire_workspace::admit_extent(ws, 0, 1, ws.limits.members, 0,
+                        "JSON variant wrapper exceeds member budget") { return false; }
+                let nesting = goose_wire_model::compound_nesting(kind, goose_wire_model::Format.JSON);
+                if !goose_wire_workspace::output_depth(ws, depth, nesting) { return false; }
                 let mark = ws.indices.len;
                 if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { kind: kind, state: nesting, token: current, mark: mark as u64, position: current as u64 + 1 }, 0) { return false; }
                 depth += nesting;
-                ws.accounting.max_depth = max(ws.accounting.max_depth, depth as u32);
                 if variant_kind(kind) {
                     if !emit_byte(out, '{', ws) || !newline(out, ws, options, depth - nesting + 1) ||
                        !variant_name(value, out, ws) || !emit_byte(out, ':', ws) { return false; }

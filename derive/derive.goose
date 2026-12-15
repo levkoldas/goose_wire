@@ -406,8 +406,8 @@ fn emit(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::
     }
     if tracked_names { out.append("import "); out.append(crate); out.append(".capture;\n"); }
     if captured { out.append("import "); out.append(crate); out.append(".capture_primitives;\n"); }
-    if selected_format(side, "json") { out.append("import "); out.append(crate); out.append(".direct_json;\n"); }
-    if selected_format(side, "cbor") || selected_format(side, "msgpack") || selected_format(side, "postcard") { out.append("import "); out.append(crate); out.append(".direct_binary;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "json") { out.append("import "); out.append(crate); out.append(".direct_json;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "cbor") || goose_wire_derive_policy::selected_format(side, "msgpack") || goose_wire_derive_policy::selected_format(side, "postcard") { out.append("import "); out.append(crate); out.append(".direct_binary;\n"); }
     out.append("import "); out.append(model_import); out.append(";\n\n");
     defaults(out, graph, plan, meta, side);
     goose_wire_derive_source_map::clear(out);
@@ -435,9 +435,16 @@ fn emit(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::
     goose_wire_derive_backend::emit(out, graph, plan, meta, side);
     return goose_wire_derive_resume::emit(out, graph, plan, meta, side);
 }
+fn positional_error(graph: goose_wire_derive_graph::Graph&, name: const u8[:], detail: const u8[:]) -> bool {
+    if graph.error.len == 0 { graph.error.append(name); graph.error.append(detail); }
+    return false;
+}
 fn format_restrictions(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&,
                        meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&) -> bool {
-    if !selected_format(side, "postcard") { return true; }
+    let positional = if goose_wire_derive_policy::selected_format(side, "postcard") { "Postcard" }
+        else if goose_wire_derive_policy::selected_format(side, "bincode") { "Bincode" }
+        else if goose_wire_derive_policy::selected_format(side, "borsh") { "Borsh" } else { "" };
+    if positional.len == 0 { return true; }
     for shape in plan.shapes {
         let node = graph.nodes[shape.type_id];
         let encode = shape_needed(side, node, shape, true);
@@ -446,7 +453,7 @@ fn format_restrictions(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
         let custom_encode = encode && variant_hook(side, shape, true);
         let custom_decode = decode && variant_hook(side, shape, false);
         if (custom_encode || custom_decode) && goose_wire_derive_policy::registered_wire_type(graph, meta, side, shape.policy) == goose_wire_derive_input::ABSENT {
-            return goose_wire_derive_graph::fail(graph, "Postcard variant hooks require an explicit schema-aware adapter with a registered wire type");
+            return positional_error(graph, positional, " variant hooks require an explicit schema-aware adapter with a registered wire type");
         }
         let write_fields = encode && !custom_encode;
         let read_fields = decode && !custom_decode;
@@ -454,7 +461,7 @@ fn format_restrictions(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
         for i in shape.field_count {
             let field = plan.fields[shape.field_start + i];
             if read_fields && field.deserialize && field.capture {
-                return goose_wire_derive_graph::fail(graph, "Postcard cannot decode arbitrary captured values without a concrete value schema");
+                return positional_error(graph, positional, " cannot decode arbitrary captured values without a concrete value schema");
             }
             let omitted = !shape.transparent && ((write_fields && (!field.serialize ||
                 goose_wire_derive_input::member(side, field.policy, "skip_serializing_if") != goose_wire_derive_input::ABSENT)) ||
@@ -463,7 +470,7 @@ fn format_restrictions(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
                 (read_fields && field.deserialize && goose_wire_derive_policy::hook(side, field.policy, "deserialize_with").len != 0);
             if omitted || field.presence || field.flatten ||
                (hook && goose_wire_derive_policy::registered_wire_type(graph, meta, side, field.policy) == goose_wire_derive_input::ABSENT) {
-                return goose_wire_derive_graph::fail(graph, "Postcard requires a fixed shared positional mapping; omission and custom hooks need an explicit schema-aware adapter");
+                return positional_error(graph, positional, " requires a fixed shared positional mapping; omission and custom hooks need an explicit schema-aware adapter");
             }
         }
     }
@@ -471,19 +478,9 @@ fn format_restrictions(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
         if !node.decode_needed || goose_wire_derive_conversion::replaces(side, node.policy, false) { continue; }
         if goose_wire_derive_input::string(meta, node.record, "kind") == "enum" &&
            (goose_wire_derive_input::truth(side, node.policy, "untagged") || goose_wire_derive_enums::trials(plan, side, id as u32)) {
-            return goose_wire_derive_graph::fail(graph, "Postcard cannot decode untagged enum candidates without a shared discriminant; use an explicit schema-aware conversion or custom decoder");
+            return positional_error(graph, positional, " cannot decode untagged enum candidates without a shared discriminant; use an explicit schema-aware conversion or custom decoder");
         }
-        if goose_wire_derive_capture::kind(meta, node.record) != 0 { return goose_wire_derive_graph::fail(graph, "Postcard cannot decode an arbitrary captured-value bag without a concrete value schema"); }
+        if goose_wire_derive_capture::kind(meta, node.record) != 0 { return positional_error(graph, positional, " cannot decode an arbitrary captured-value bag without a concrete value schema"); }
     }
     return true;
-}
-fn selected_format(side: goose_wire_tape::DocumentOwner&, name: const u8[:]) -> bool {
-    let formats = goose_wire_derive_input::member(side, 0, "formats");
-    if formats == goose_wire_derive_input::ABSENT { return name == "model"; }
-    var at = formats + 1;
-    while at < side.tokens[formats].next {
-        if goose_wire_derive_input::text(side, at) == name { return true; }
-        at = side.tokens[at].next;
-    }
-    return false;
 }

@@ -41,6 +41,10 @@ ordinary decode without an owner reports `UnsupportedCapability` when it encount
 borrowed field. The [generator contract](../derive/contract.json) describes the entry
 points and caller-owned target variants.
 
+`RetainedTextOwner.used` is the live byte count. Cancellation can leave reusable
+storage beyond it; `bytes.len` is not a measure of live results. Use the returned
+span or view rather than reading the owner's backing array.
+
 For a handwritten native-slice reader, pass the `goose_wire_borrowed::Context` value
 separately from the document cursor through each reader helper. Call
 `goose_wire_borrowed::decode_span(cursor, workspace, kind, context)` and check the success
@@ -122,6 +126,11 @@ from its payload. An external wire tag is a string for a unit or a one-entry map
 cannot tell you whether a payload represents a tuple or a newtype. For CBOR tags and
 MessagePack extensions, request `extension` with the matching format namespace.
 
+Output limits apply to the encoded shape as well as the model. For example, an
+externally tagged tuple needs a member for its name and two levels of nesting, even
+when the tuple is empty. A CBOR integer outside the native argument range needs a
+tag level and space for its magnitude under `string_bytes`.
+
 Seed and in-place helpers restore framework cursor and path scratch on every exit. They
 preserve result prefixes already committed by callbacks, earlier diagnostics, cumulative
 work and peak usage. Field preparation ends temporary name views before invoking a
@@ -131,6 +140,9 @@ To traverse a type graph rather than a value, use the
 [descriptor visitor](formats.md#descriptors-and-schema-export).
 
 ## Diagnostics
+
+With `decode_next`, source offsets are absolute in the supplied slice, including
+typed errors in later records. A failed decode leaves the cursor unchanged.
 
 Typed error paths retain variant IDs and bounded, owned descriptions of non-text keys
 (`kind`, `a`, `b`), never entire compound-key payloads. Excerpts are owned and bounded
@@ -151,8 +163,8 @@ never determine canonical output order.
 
 Choose the host policy before starting work:
 
-- **Native Linux:** each worker obtains its own immutable secret with `secure_random` from
-  `import os` (`getrandom`, no clock fallback).
+- **Native:** each worker obtains its own immutable secret with `random_bytes` from
+  `import os` (`getentropy` on Linux, no clock fallback).
 - **Application-provided entropy:** call
   `goose_wire_name_index::configure_host_key(workspace, secret_bytes)` once before the
   worker’s first operation. Supply 16 cryptographically unpredictable bytes. Secrets are

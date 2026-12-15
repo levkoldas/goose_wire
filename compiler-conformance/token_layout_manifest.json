@@ -47,7 +47,7 @@
     {
       "path": "compiler/src/codegen.h",
       "begin": "        Append(head, \"\\n/* ---- types ---- */\\n#pragma pack(push, 1)\\n\", tdecls, pdata,",
-      "end": "        Append(result, \"\\n/* ---- includes ---- */\\n\", includes,",
+      "end": "        Append(result, \"\\n/* ---- extern prototypes ---- */\\n\", externs,",
       "claim": "The generated native translation unit uses the same tdecls under pack(push,1), independent of the host witness."
     }
   ],

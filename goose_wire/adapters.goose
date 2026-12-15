@@ -52,21 +52,6 @@ struct Base64Profile {
     alphabet: Base64Alphabet = Base64Alphabet.Standard,
     padded: bool = true
 }
-fn base64_value(c: u8, alphabet: Base64Alphabet) -> u8 {
-    if alphabet == Base64Alphabet.URLSafe {
-        if c == '-' { return 62; }
-        if c == '_' { return 63; }
-        if c == '+' || c == '/' { return 255; }
-    }
-    return base64::value(c);
-}
-fn base64_symbol(c: u8, alphabet: Base64Alphabet) -> u8 {
-    if alphabet == Base64Alphabet.URLSafe {
-        if c == 62 { return '-'; }
-        if c == 63 { return '_'; }
-    }
-    return base64::symbol(c);
-}
 fn base64_encode(out: u8[>..]&, source: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&,
                  profile: Base64Profile = Base64Profile {}) -> bool {
     let groups = source.len as u64 / 3;
@@ -94,31 +79,31 @@ fn base64_encode(out: u8[>..]&, source: const u8[:], ws: goose_wire_workspace::D
     return true;
 }
 fn base64_block(out: u8[>..]&, source: const u8[:], profile: Base64Profile) {
-    if profile.alphabet == Base64Alphabet.Standard && profile.padded {
+    let tail = source.len % 3;
+    if profile.alphabet == Base64Alphabet.URLSafe {
+        base64::encode_url(out, source);
+        if profile.padded && tail != 0 {
+            if tail == 1 { out.push('='); }
+            out.push('=');
+        }
+    } else if profile.padded || tail == 0 {
         base64::encode(out, source);
-        return;
-    }
-    var i: i64 = 0;
-    while source.len - i >= 3 {
-        out.push(base64_symbol(source[i] >> 2, profile.alphabet));
-        out.push(base64_symbol((source[i] & 3) << 4 | source[i + 1] >> 4, profile.alphabet));
-        out.push(base64_symbol((source[i + 1] & 15) << 2 | source[i + 2] >> 6, profile.alphabet));
-        out.push(base64_symbol(source[i + 2] & 63, profile.alphabet));
-        i += 3;
-    }
-    if i < source.len {
-        out.push(base64_symbol(source[i] >> 2, profile.alphabet));
-        let b: u8 = if source.len - i == 2 { source[i + 1] } else { 0 };
-        out.push(base64_symbol((source[i] & 3) << 4 | b >> 4, profile.alphabet));
-        if source.len - i == 2 { out.push(base64_symbol((b & 15) << 2, profile.alphabet)); }
-        else if profile.padded { out.push('='); }
-        if profile.padded { out.push('='); }
+    } else {
+        // Do not write padding beyond the admitted output length.
+        let end = source.len - tail;
+        base64::encode(out, source[..end]);
+        let a = source[end];
+        let b: u8 = if tail == 2 { source[end + 1] } else { 0 };
+        out.push(base64::symbol(a >> 2));
+        out.push(base64::symbol((a & 3) << 4 | b >> 4));
+        if tail == 2 { out.push(base64::symbol((b & 15) << 2)); }
     }
 }
 fn base64_decode(out: u8[>..]&, text: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&,
                  profile: Base64Profile = Base64Profile {},
                  expected_bytes: u64 = 0xFFFFFFFFFFFFFFFF) -> bool {
     if !input(ws, text) { return false; }
+    let url = profile.alphabet == Base64Alphabet.URLSafe;
     var digits = text.len;
     if profile.padded {
         if text.len % 4 != 0 {
@@ -135,15 +120,15 @@ fn base64_decode(out: u8[>..]&, text: const u8[:], ws: goose_wire_workspace::Dec
     while at < digits {
         let end = at + min(256, digits - at);
         for i in at..end {
-            if base64_value(text[i], profile.alphabet) == 255 {
+            if base64::value(text[i], url) == base64::INVALID {
                 return invalid(ws, goose_wire_error::Category.InvalidText, i as u64, "nonalphabet base64 byte");
             }
         }
         if !goose_wire_workspace::cancellation_probe(ws, (end - at) as u64, end as u64) { return false; }
         at = end;
     }
-    if remainder == 2 && (base64_value(text[digits - 1], profile.alphabet) & 15) != 0 ||
-       remainder == 3 && (base64_value(text[digits - 1], profile.alphabet) & 3) != 0 {
+    if remainder == 2 && (base64::value(text[digits - 1], url) & 15) != 0 ||
+       remainder == 3 && (base64::value(text[digits - 1], url) & 3) != 0 {
         return invalid(ws, goose_wire_error::Category.InvalidText, (digits - 1) as u64, "nonzero base64 pad bits");
     }
     let count = digits as u64 / 4 * 3 + (if remainder == 0 { 0 } else { remainder as u64 - 1 });
@@ -158,7 +143,7 @@ fn base64_decode(out: u8[>..]&, text: const u8[:], ws: goose_wire_workspace::Dec
         var accumulator: u32 = 0;
         var bits: u32 = 0;
         for c in text[at..end] {
-            accumulator = (accumulator << 6) | base64_value(c, profile.alphabet) as u32;
+            accumulator = (accumulator << 6) | base64::value(c, url) as u32;
             bits += 6;
             if bits >= 8 { bits -= 8; out.push(((accumulator >> bits) & 255) as u8); }
         }

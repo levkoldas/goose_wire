@@ -1,6 +1,6 @@
 # Reproducible inputs installed by tools/bootstrap.py
 /compiler/
-/goose-v2026.4-linux-x64/
+/goose-v2026.6-linux-x64/
 /fixtures/JSONTestSuite/
 /fixtures/json-schema-suite/
 /fixtures/softfloat/

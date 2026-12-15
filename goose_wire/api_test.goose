@@ -10,7 +10,14 @@ import encode;
 import decode;
 import integer;
 import json_format;
+import msgpack;
 import direct_binary;
+import json_dialect;
+import ndjson;
+import bincode;
+import borsh;
+import urlencoded;
+import delimited;
 
 struct Payload { number: u16, text: const u8[] }
 enum PayloadOutcome { Value { value: Payload }, Error { error: goose_wire_error::Error } }
@@ -273,6 +280,86 @@ fn interop() {
         goose_wire_model::Format.CBOR, graph, 0, parse_ws, decode_ws, write_ws, output, goose_wire_api::Options {}, decode_payload, encode_payload);
     assert(!failure.success && failure.bytes_written == 0 && output == "prefix");
 }
+fn document_roundtrip<O, Write, Parse>(target: goose_wire_model::Format, options: O, expected: const u8[:]) {
+    var value = Payload { 256, "x" };
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let before = encode_calls;
+    let limits = goose_wire_model::Limits { result_bytes: expected.len as u64 };
+    let encoded = goose_wire_api::to_document_bytes(value, target, ws, limits, options, encode_payload, Write);
+    match encoded {
+        Value bytes => { assert(bytes.value == expected); },
+        Error failure => abort(failure.error.detail),
+    }
+    assert(encode_calls == before + 1 && ws.accounting.result_bytes == expected.len);
+    assert(ws.accounting.scratch_bytes == 0 && ws.accounting.retained_tokens == 0);
+    assert(goose_wire_workspace::reset(ws));
+    var parse_ws = goose_wire_workspace::DecodeWorkspace {};
+    ws.limits = goose_wire_model::Limits {};
+    let decoded = goose_wire_api::from_document_bytes<PayloadOutcome..>(expected, parse_ws, ws, options, Parse, decode_payload);
+    match decoded {
+        Value item => assert(item.value.number == 256 && item.value.text == "x"),
+        Error failure => abort(failure.error.detail),
+    }
+    assert(parse_ws.accounting.result_bytes == 0 && parse_ws.accounting.retained_tokens == 0);
+    assert(goose_wire_workspace::reset(ws));
+    let denied = goose_wire_api::to_document_bytes(value, target, ws,
+        goose_wire_model::Limits { result_bytes: expected.len as u64 - 1 }, options, encode_payload, Write);
+    match denied {
+        Value => abort("typed writer exceeded result budget"),
+        Error failure => assert(failure.error.category == goose_wire_error::Category.LimitExceeded),
+    }
+    assert(ws.accounting.result_bytes == 0 && ws.accounting.scratch_bytes == 0 && ws.accounting.retained_tokens == 0);
+}
+fn rust_roundtrip<O, Write, Parse>(target: goose_wire_model::Format, options: O, expected: const u8[:]) {
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    descriptors(graph);
+    fn write(value: goose_wire_tape::ValueRef, out: u8[>..<]&, ws: goose_wire_workspace::DecodeWorkspace&, config: O) -> bool {
+        return Write(value, graph, 0, out, ws, config);
+    }
+    fn read(input: const u8[:], doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&, config: O) -> bool {
+        return Parse(input, graph, 0, doc, ws, config);
+    }
+    document_roundtrip(target, options, expected, write, read);
+}
+fn document_codecs() {
+    for format in [goose_wire_model::Format.JSON5, goose_wire_model::Format.JSONC] {
+        document_roundtrip(format, goose_wire_json_dialect::Options { format: format }, "[256,\"x\"]",
+            goose_wire_json_dialect::write_value, goose_wire_json_dialect::parse_document);
+    }
+    document_roundtrip(goose_wire_model::Format.NDJSON, goose_wire_ndjson::Options {}, "256\n\"x\"\n",
+        goose_wire_ndjson::write_value, goose_wire_ndjson::parse_document);
+    rust_roundtrip(goose_wire_model::Format.Bincode, goose_wire_bincode::Options {}, "\xfb\x00\x01\x01x",
+        goose_wire_bincode::write_value, goose_wire_bincode::parse_document);
+    rust_roundtrip(goose_wire_model::Format.Borsh, goose_wire_borsh::Options {}, "\x00\x01\x01\x00\x00\x00x",
+        goose_wire_borsh::write_value, goose_wire_borsh::parse_document);
+}
+fn text_targets() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    for strict in [true, false] {
+        assert(goose_wire_urlencoded::parse_document("a=42&b=false&c=1.25", doc, parser, goose_wire_urlencoded::Options { record: strict }));
+        var ws = goose_wire_workspace::DecodeWorkspace {};
+        let a, first = goose_wire_decode::make(goose_wire_tape::ValueRef { doc, doc.epoch, 2 }, ws);
+        let value, parsed = goose_wire_decode::unsigned(a, ws, 8);
+        assert(first && parsed == strict && (!strict || value == 42));
+        assert(goose_wire_workspace::reset(ws));
+        let b, second = goose_wire_decode::make(goose_wire_tape::ValueRef { doc, doc.epoch, 4 }, ws);
+        let flag, valid = goose_wire_decode::boolean(b, ws);
+        assert(second && valid == strict && !flag);
+        assert(goose_wire_workspace::reset(ws));
+        let c, third = goose_wire_decode::make(goose_wire_tape::ValueRef { doc, doc.epoch, 6 }, ws);
+        let price, accepted = goose_wire_decode::float64(c, ws);
+        assert(third && accepted == strict && (!strict || price == 1.25));
+        assert(doc.tokens[2].kind == goose_wire_model::TEXT && goose_wire_workspace::reset(parser));
+    }
+    assert(goose_wire_delimited::parse_document("-7,x\n", doc, parser));
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    let row, made = goose_wire_decode::make(goose_wire_tape::ValueRef { doc, doc.epoch, 1 }, ws);
+    assert(made && goose_wire_decode::open(row, ws, false));
+    let number, found = goose_wire_decode::next_element(row, ws);
+    let value, valid = goose_wire_decode::signed(number, ws, 16);
+    assert(found && valid && value == -7);
+}
 fn main() {
     owned_next_and_exact();
     output_contracts();
@@ -287,6 +374,11 @@ fn main() {
     interop();
     replacement_and_values();
     readability();
+    document_codecs();
+    cursor_offsets();
+    external_variant_limits();
+    binary_projection_limits();
+    text_targets();
     print("typed API ownership, callbacks, output atomicity, capacity and four-format transcoding passed");
 }
 
@@ -358,4 +450,116 @@ fn replacement_and_values() {
             assert(loadws.accounting.result_bytes == 0 && loadws.accounting.retained_tokens == 0);
         },
     }
+}
+
+fn cursor_offsets() {
+    var graph = goose_wire_descriptor::DescriptorGraph {};
+    descriptors(graph);
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    var codec = goose_wire_workspace::DecodeWorkspace {};
+    var cursor: u64 = 0;
+    let input = "[7,\"a\"][7,\"a\"][70000,\"a\"][!";
+    for i in 2 {
+        match goose_wire_api::decode_next<PayloadOutcome..>(input, goose_wire_model::Format.JSON,
+                cursor, graph, 0, parser, codec, goose_wire_api::Options {}, decode_payload) {
+            Value got => assert(got.value.number == 7 && cursor == (i as u64 + 1) * 7),
+            Error failed => abort(failed.error.detail),
+        }
+        let budget = parser.accounting.work;
+        assert(goose_wire_workspace::reset(parser) && goose_wire_workspace::reset(codec));
+        if i == 0 { parser.limits.work = budget; }
+    }
+    parser.limits = goose_wire_model::Limits {};
+    match goose_wire_api::decode_next<PayloadOutcome..>(input, goose_wire_model::Format.JSON,
+            cursor, graph, 0, parser, codec, goose_wire_api::Options {}, decode_payload) {
+        Value => assert(false),
+        Error failed => assert(failed.error.category == goose_wire_error::Category.Range && failed.error.offset == 15 && cursor == 14),
+    }
+    assert(goose_wire_workspace::reset(parser) && goose_wire_workspace::reset(codec));
+    cursor = 25;
+    match goose_wire_api::decode_next<PayloadOutcome..>(input, goose_wire_model::Format.JSON,
+            cursor, graph, 0, parser, codec, goose_wire_api::Options {}, decode_payload) {
+        Value => assert(false),
+        Error failed => assert(failed.error.category == goose_wire_error::Category.Syntax && failed.error.offset == 26 && cursor == 25),
+    }
+}
+
+fn empty_variant<E>(kind: u8&, backend: E&, ws: goose_wire_workspace::DecodeWorkspace&, limits: goose_wire_model::Limits) -> bool {
+    if !goose_wire_encode::begin(backend, ws, limits) { return false; }
+    if !goose_wire_encode::begin_compound(backend, ws, kind, true, 0, 0) ||
+       !goose_wire_encode::identity(backend, ws, 0, "Event", "V") ||
+       !goose_wire_encode::end_compound(backend, ws) || !goose_wire_encode::finish(backend, ws) {
+        goose_wire_encode::abort(backend, ws);
+        return false;
+    }
+    return true;
+}
+fn external_variant_limits() {
+    for target in [goose_wire_model::Format.JSON, goose_wire_model::Format.CBOR, goose_wire_model::Format.MessagePack] {
+        for canonical in [false, true] {
+            if canonical && target == goose_wire_model::Format.MessagePack { continue; }
+            var options = goose_wire_api::Options {};
+            if canonical { options.json.style = goose_wire_json::Style.JCS; options.cbor.deterministic = true; }
+            for shape in [goose_wire_model::VARIANT_TUPLE, goose_wire_model::VARIANT_STRUCT] {
+                var kind = shape;
+                for limit in 3 {
+                    var ws = goose_wire_workspace::DecodeWorkspace {};
+                    let limits = goose_wire_model::Limits { depth: if limit == 1 { 1 } else { 2 }, members: if limit == 0 { 0 } else { 1 } };
+                    match goose_wire_api::to_bytes(kind, target, ws, limits, options, empty_variant) {
+                        Error failed => {
+                            assert(limit != 2 && failed.error.category == goose_wire_error::Category.LimitExceeded);
+                            assert(ws.accounting.result_bytes == 0 && ws.accounting.scratch_bytes == 0);
+                        },
+                        Value encoded => {
+                            assert(limit == 2 && ws.accounting.max_depth == 2);
+                            var graph = goose_wire_descriptor::DescriptorGraph {};
+                            var doc = goose_wire_tape::DocumentOwner {};
+                            var parser = goose_wire_workspace::DecodeWorkspace { limits: limits };
+                            let consumed, ok = goose_wire_api::parse(encoded.value, target, true, doc, parser, graph, 0, options);
+                            assert(ok && consumed == encoded.value.len && doc.tokens[0].c == 1 && doc.tokens[2].c == 0);
+                        },
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn binary_projection_limits() {
+    var ws = goose_wire_workspace::DecodeWorkspace {};
+    var doc = goose_wire_tape::DocumentOwner {};
+    var kind = goose_wire_model::VARIANT_TUPLE;
+    assert(empty_variant(kind, doc, ws, goose_wire_model::Limits {}));
+    var out: u8[>..<] = "!";
+    for depth in [1, 2] {
+        var writer = goose_wire_workspace::DecodeWorkspace {};
+        writer.limits.depth = depth as u32;
+        let ok = goose_wire_msgpack::write_document(goose_wire_tape::root(doc), out, writer, goose_wire_msgpack::Options {});
+        if depth == 1 {
+            assert(!ok && out == "!" && writer.error.category == goose_wire_error::Category.LimitExceeded);
+        } else { assert(ok && out == "!\x81\xA1V\x90" && writer.accounting.max_depth == 2); }
+        assert(writer.accounting.scratch_bytes == 0);
+    }
+    for scenario in 4 {
+        var writer = goose_wire_workspace::DecodeWorkspace {};
+        var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR> {};
+        let limits = goose_wire_model::Limits { depth: if scenario == 0 { 0 } else { 1 },
+            string_bytes: if scenario == 1 { 8 } else if scenario == 2 { 1 } else { 9 } };
+        assert(goose_wire_encode::begin(encoder, writer, limits));
+        let ok = if scenario == 2 { goose_wire_encode::character(encoder, writer, 0xA2) }
+            else { goose_wire_encode::unsigned(encoder, writer, goose_wire_model::U128, goose_wire_integer::UInt128 { 0, 1 }) };
+        if scenario == 3 {
+            assert(ok && goose_wire_encode::finish(encoder, writer) && writer.accounting.max_depth == 1);
+            assert(encoder.output == "\xC2\x49\x01\x00\x00\x00\x00\x00\x00\x00\x00");
+        } else {
+            assert(!ok && writer.error.category == goose_wire_error::Category.LimitExceeded);
+            assert(!goose_wire_encode::abort(encoder, writer) && encoder.output.len == 0);
+        }
+        assert(writer.accounting.scratch_bytes == 0);
+    }
+    var writer = goose_wire_workspace::DecodeWorkspace {};
+    var encoder = goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack> {};
+    assert(goose_wire_encode::begin(encoder, writer, goose_wire_model::Limits { depth: 0 }));
+    assert(!goose_wire_encode::scalar(encoder, writer, goose_wire_model::UNIT_STRUCT, 0, 0));
+    assert(writer.error.category == goose_wire_error::Category.LimitExceeded && !goose_wire_encode::abort(encoder, writer));
 }

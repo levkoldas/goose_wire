@@ -355,6 +355,10 @@ fn emit_argument<A>(out: A&, ws: goose_wire_workspace::DecodeWorkspace&, major: 
     append_be(out, value, size);
     return true;
 }
+fn needs_bignum(token: goose_wire_model::Token) -> bool {
+    return (token.kind == goose_wire_model::U128 && token.b != 0) ||
+           (token.kind == goose_wire_model::I128 && token.b != 0 && token.b != 0xFFFFFFFFFFFFFFFF);
+}
 fn bignum_bytes(bytes: u8[..16]&, argument: goose_wire_integer::UInt128) -> i64 {
     goose_wire_integer::write_u128be(bytes, argument);
     var start: i64 = 0;
@@ -363,9 +367,11 @@ fn bignum_bytes(bytes: u8[..16]&, argument: goose_wire_integer::UInt128) -> i64 
 }
 fn emit_integer<A>(out: A&, ws: goose_wire_workspace::DecodeWorkspace&, argument: goose_wire_integer::UInt128, negative: bool) -> bool {
     if argument.hi == 0 { return emit_argument(out, ws, if negative { 1 } else { 0 }, argument.lo); }
-    if !emit_argument(out, ws, 6, if negative { 3 } else { 2 }) { return false; }
     var bytes: u8[..16] = [];
     let start = bignum_bytes(bytes, argument);
+    if !goose_wire_workspace::admit_extent(ws, 0, (16 - start) as u64, ws.limits.string_bytes, 0,
+            "CBOR bignum magnitude exceeds byte string limit") { return false; }
+    if !emit_argument(out, ws, 6, if negative { 3 } else { 2 }) { return false; }
     return emit_argument(out, ws, 2, (16 - start) as u64) && emit(out, ws, bytes[start..]);
 }
 fn half_exact(bits: u64) -> u16, bool {
@@ -711,6 +717,10 @@ fn check_depth(owner: goose_wire_tape::DocumentOwner&, root: u32, ws: goose_wire
             ws.accounting.scratch_bytes -= 30;
         }
         let token = owner.tokens[index];
+        if needs_bignum(token) && !goose_wire_workspace::output_depth(ws, (ws.frames.len - saved.frames) as u64, 1) {
+            ok = false;
+            break;
+        }
         if goose_wire_model::compound(token.kind) &&
            !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame { token: token.next }, 0) { ok = false; break; }
     }
@@ -796,8 +806,7 @@ fn project_model(value: goose_wire_tape::ValueRef, projected: goose_wire_tape::D
                 return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidText, 0, "CBOR character must be a Unicode scalar");
             }
             if !projected_text(projected, ws, bytes) { return false; }
-        } else if token.kind == goose_wire_model::U128 && token.b != 0 ||
-                  token.kind == goose_wire_model::I128 && token.b != 0 && token.b != 0xFFFFFFFFFFFFFFFF {
+        } else if needs_bignum(token) {
             // Compare the exact tag and minimal magnitude emitted on the
             // wire, including inside compound keys mixed with explicit tags.
             let negative = token.kind == goose_wire_model::I128 && token.b >> 63 != 0;

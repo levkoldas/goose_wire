@@ -36,47 +36,57 @@ fn call(out: u8[>..]&, child: u32, expression: const u8[:]) {
     format(out, "resume_step_", child, "("); out.append(expression); out.append(", state, depth + 1, doc, ws)");
 }
 fn push(out: u8[>..]&, child: u32, pc: u32, flat: bool = false, payload: bool = false) {
-    format(out, "    state.frames[depth].pc = ", pc, ";\n    return resume_push(state, ws, ", child, ", ", if flat { "true" } else { "false" }, ", ", if flat { "state.frames[depth].flag_cursor" } else { "-1" }, ", ", if flat { "state.frames[depth].name_scope" } else { "-1" }, ", ResumeKind.", if payload { "Payload" } else { "Value" }, ");\n");
+    format(out, "    state.frames[depth].pc = ", pc, ";\n    return resume_push(state, ws, ", child, ", ", if flat { "true" } else { "false" }, ", ", if flat { "state.frames[depth].flag_cursor" } else { "-1" }, ", ResumeKind.", if payload { "Payload" } else { "Value" }, ");\n");
 }
 fn runtime(out: u8[>..]&) {
     goose_wire_derive_source_map::clear(out);
-    out.append("\nenum ResumeKind { Value, Payload, Composition, Members, Replay }\nstruct ResumeFrame {\n    kind: ResumeKind = ResumeKind.Value, location: u32 = 0, adapter: u32 = 0xFFFFFFFF, pc: u32 = 0, index: i64 = 0, capture_bytes: u64 = 0,\n    flag_mark: i64 = 0, flag_cursor: i64 = -1,\n    name_mark: i64 = 0, byte_mark: i64 = 0, name_scope: i64 = -1,\n    flat: bool = false, names_ready: bool = false\n}\n// Replay locations are token indices, adapters are subtree end bounds, and\n// flag_cursor is the annotation cursor. No variable value reference is stored.\nstruct ResumeName { start: i64, size: i64 }\n");
-    out.append("fn resume_push<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&, location: u32, flat: bool = false, flags: i64 = -1, names: i64 = -1, kind: ResumeKind = ResumeKind.Value, adapter: u32 = 0xFFFFFFFF) -> bool {\n    if state.frames.len >= ws.limits.depth as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"generated encode frame depth exceeded\"); }\n    let names_ready = flat && state.frames.len != 0 && state.frames[state.frames.len - 1].names_ready;\n    if !goose_wire_workspace::reserve(ws, storage_size(ResumeFrame {}) as u64, 0) { return false; }\n    state.frames.push(ResumeFrame { kind: kind, location: location, adapter: adapter, flag_mark: state.flags.len, flag_cursor: flags, name_mark: state.names.len, byte_mark: state.name_bytes.len, name_scope: names, flat: flat, names_ready: names_ready });\n    return true;\n}\n");
-    out.append("fn resume_pop<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let frame = state.frames[state.frames.len - 1];\n    let flags = if frame.flat { 0 } else { state.flags.len - frame.flag_mark };\n    let names = if frame.flat { 0 } else { state.names.len - frame.name_mark };\n    let bytes = if frame.flat { 0 } else { state.name_bytes.len - frame.byte_mark };\n    if !goose_wire_workspace::release_scratch(ws, storage_size(frame) as u64 + flags as u64 + names as u64 * storage_size(ResumeName { 0, 0 }) as u64 + bytes as u64, 0) { return false; }\n    if !frame.flat {\n        state.flags.resize(frame.flag_mark, false);\n        state.names.resize(frame.name_mark, ResumeName { 0, 0 });\n        state.name_bytes.resize(frame.byte_mark, 0);\n    }\n    state.frames.resize(state.frames.len - 1, ResumeFrame {});\n    if state.frames.len != 0 && (frame.flat || (frame.kind == ResumeKind.Replay && state.frames[state.frames.len - 1].kind == ResumeKind.Replay)) { state.frames[state.frames.len - 1].flag_cursor = frame.flag_cursor; }\n    return true;\n}\n");
-    out.append("fn resume_name<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&, depth: i64, key: const u8[:]) -> bool {\n    let scope = state.frames[depth].name_scope;\n    if scope < 0 || state.frames[depth].names_ready { return true; }\n    for previous in state.names[scope..] {\n        if !goose_wire_workspace::work(ws, min(previous.size, key.len) as u64 + 1, 0) { return false; }\n        if state.name_bytes[previous.start..previous.start + previous.size] == key { return goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, key); }\n    }\n    if !goose_wire_workspace::reserve(ws, storage_size(ResumeName { 0, 0 }) as u64 + key.len as u64, 0) { return false; }\n    state.names.push(ResumeName { state.name_bytes.len, key.len });\n    state.name_bytes.append(key);\n    return true;\n}\n");
+    out.append("\nenum ResumeKind { Value, Payload, Composition, Members, Replay }\nstruct ResumeFrame {\n    kind: ResumeKind = ResumeKind.Value, location: u32 = 0, adapter: u32 = 0xFFFFFFFF, pc: u32 = 0, index: i64 = 0, capture_bytes: u64 = 0,\n    flag_mark: i64 = 0, flag_cursor: i64 = -1,\n    flat: bool = false\n}\n// Replay locations are token indices, adapters are subtree end bounds, and\n// flag_cursor is the annotation cursor. No variable value reference is stored.\n");
+    out.append("fn resume_push<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&, location: u32, flat: bool = false, flags: i64 = -1, kind: ResumeKind = ResumeKind.Value, adapter: u32 = 0xFFFFFFFF) -> bool {\n    if state.frames.len >= ws.limits.depth as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"generated encode frame depth exceeded\"); }\n    if !goose_wire_workspace::reserve(ws, storage_size(ResumeFrame {}) as u64, 0) { return false; }\n    state.frames.push(ResumeFrame { kind: kind, location: location, adapter: adapter, flag_mark: state.flags.len, flag_cursor: flags, flat: flat });\n    return true;\n}\n");
+    out.append("fn resume_pop<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let frame = state.frames[state.frames.len - 1];\n    let flags = if frame.flat { 0 } else { state.flags.len - frame.flag_mark };\n    if !goose_wire_workspace::release_scratch(ws, storage_size(frame) as u64 + flags as u64, 0) { return false; }\n    if !frame.flat {\n        state.flags.resize(frame.flag_mark, false);\n    }\n    state.frames.resize(state.frames.len - 1, ResumeFrame {});\n    if state.frames.len != 0 && (frame.flat || (frame.kind == ResumeKind.Replay && state.frames[state.frames.len - 1].kind == ResumeKind.Replay)) { state.frames[state.frames.len - 1].flag_cursor = frame.flag_cursor; }\n    return true;\n}\n");
 }
 fn capture_runtime(out: u8[>..]&) {
-    out.append("recursive fn resume_replay<E,S>(source: const goose_wire_value::FrozenValue&, state: S&, depth: i64, doc: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let location = state.frames[depth].location;\n    if state.frames[depth].kind != ResumeKind.Replay || location >= source.tokens.len as u64 || state.frames[depth].adapter > source.tokens.len as u64 {\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured replay access path\"); }\n    let next = source.tokens[location as i64].next;\n    let compound = goose_wire_model::compound(source.tokens[location as i64].kind);\n    if next <= location || next > state.frames[depth].adapter || (!compound && next != location + 1) {\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay subtree changed\"); }\n    let pc = state.frames[depth].pc;\n    if pc == 0 {\n    var annotation = state.frames[depth].flag_cursor;\n    if !goose_wire_capture::emit_token(doc, ws, source, location, annotation) { return false; }\n    state.frames[depth].flag_cursor = annotation;\n    if compound { state.frames[depth].pc = 1; state.frames[depth].index = location as i64 + 1; return true; }\n    return resume_pop(state, ws);\n    }\n    let index = state.frames[depth].index;\n    if pc == 1 {\n    if index == next as i64 {\n    if !goose_wire_encode::end_compound(doc, ws) { return false; }\n    return resume_pop(state, ws);\n    }\n    if index < location as i64 + 1 || index >= next as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay child index changed\"); }\n    state.frames[depth].pc = 2;\n    return resume_push(state, ws, index as u32, false, state.frames[depth].flag_cursor, -1, ResumeKind.Replay, next);\n    }\n    if pc == 2 {\n    if index < location as i64 + 1 || index >= next as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay child index changed\"); }\n    if state.frames.len > depth + 1 { return resume_replay(source, state, depth + 1, doc, ws); }\n    state.frames[depth].index = source.tokens[index].next as i64;\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured replay continuation\");\n}\n");
-    out.append("recursive fn resume_members<E,S,B>(value: B&, state: S&, depth: i64, doc: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let pc = state.frames[depth].pc;\n    if state.frames[depth].kind != ResumeKind.Value && state.frames[depth].kind != ResumeKind.Members { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured member frame\"); }\n    if pc == 0 {\n    if !state.frames[depth].flat {\n    if value.entries.len as u64 > ws.limits.members { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"captured member count exceeded\"); }\n    state.frames[depth].name_scope = state.names.len;\n    for &entry, ordinal in value.entries {\n    let key_path_mark = ws.path.len;\n    defer model_path_pop(ws, key_path_mark);\n    if !goose_wire_capture::entry_path(entry, ordinal as u64, ws) { return false; }\n    {\n    let name, readable = goose_wire_capture::key(entry, ws);\n    if !readable { return false; }\n    if !resume_name(state, ws, depth, name) { return false; }\n    }\n    }\n    state.frames[depth].names_ready = true;\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::MAP, true, value.entries.len as u64, 0) { return false; }\n    }\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    if pc == 1 && state.frames[depth].index == value.entries.len {\n    if !state.frames[depth].flat && !goose_wire_encode::end_compound(doc, ws) { return false; }\n    return resume_pop(state, ws);\n    }\n    for &entry, ordinal in value.entries {\n    if !goose_wire_workspace::work(ws, 1, 0) { return false; }\n    if ordinal != state.frames[depth].index { continue; }\n    let key_path_mark = ws.path.len;\n    defer model_path_pop(ws, key_path_mark);\n    if !goose_wire_capture::entry_path(entry, ordinal as u64, ws) { return false; }\n    if pc == 1 {\n    {\n    let name, readable = goose_wire_capture::key(entry, ws);\n    if !readable { return false; }\n    if !goose_wire_encode::text(doc, ws, name) { return false; }\n    }\n    state.frames[depth].pc = 2;\n    return true;\n    }\n    if pc == 2 {\n    if entry.value.tokens.len == 0 || entry.value.tokens.len as u64 > 0xFFFFFFFF || entry.value.tokens[0].next as u64 != entry.value.tokens.len as u64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured value has no complete root\"); }\n    state.frames[depth].pc = 3;\n    return resume_push(state, ws, 0, false, 0, -1, ResumeKind.Replay, entry.value.tokens.len as u32);\n    }\n    if pc == 3 {\n    if state.frames.len > depth + 1 { return resume_replay(entry.value, state, depth + 1, doc, ws); }\n    state.frames[depth].index++;\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    }\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured member continuation\");\n}\n");
+    out.append("recursive fn resume_replay<E,S>(source: const goose_wire_value::FrozenValue&, state: S&, depth: i64, doc: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let location = state.frames[depth].location;\n    if state.frames[depth].kind != ResumeKind.Replay || location >= source.tokens.len as u64 || state.frames[depth].adapter > source.tokens.len as u64 {\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured replay access path\"); }\n    let next = source.tokens[location as i64].next;\n    let compound = goose_wire_model::compound(source.tokens[location as i64].kind);\n    if next <= location || next > state.frames[depth].adapter || (!compound && next != location + 1) {\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay subtree changed\"); }\n    let pc = state.frames[depth].pc;\n    if pc == 0 {\n    var annotation = state.frames[depth].flag_cursor;\n    if !goose_wire_capture::emit_token(doc, ws, source, location, annotation) { return false; }\n    state.frames[depth].flag_cursor = annotation;\n    if compound { state.frames[depth].pc = 1; state.frames[depth].index = location as i64 + 1; return true; }\n    return resume_pop(state, ws);\n    }\n    let index = state.frames[depth].index;\n    if pc == 1 {\n    if index == next as i64 {\n    if !goose_wire_encode::end_compound(doc, ws) { return false; }\n    return resume_pop(state, ws);\n    }\n    if index < location as i64 + 1 || index >= next as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay child index changed\"); }\n    state.frames[depth].pc = 2;\n    return resume_push(state, ws, index as u32, false, state.frames[depth].flag_cursor, ResumeKind.Replay, next);\n    }\n    if pc == 2 {\n    if index < location as i64 + 1 || index >= next as i64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured replay child index changed\"); }\n    if state.frames.len > depth + 1 { return resume_replay(source, state, depth + 1, doc, ws); }\n    state.frames[depth].index = source.tokens[index].next as i64;\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured replay continuation\");\n}\n");
+    out.append("recursive fn resume_members<E,S,B>(value: B&, state: S&, depth: i64, doc: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let pc = state.frames[depth].pc;\n    if state.frames[depth].kind != ResumeKind.Value && state.frames[depth].kind != ResumeKind.Members { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured member frame\"); }\n    if pc == 0 {\n    if !state.frames[depth].flat {\n    if value.entries.len as u64 > ws.limits.members { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"captured member count exceeded\"); }\n    var names = goose_wire_capture::OutputNames {};\n    defer goose_wire_capture::release_names(names, ws);\n    if !goose_wire_capture::admit_members(ws, value, names) { return false; }\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::MAP, true, value.entries.len as u64, 0) { return false; }\n    }\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    if pc == 1 && state.frames[depth].index == value.entries.len {\n    if !state.frames[depth].flat && !goose_wire_encode::end_compound(doc, ws) { return false; }\n    return resume_pop(state, ws);\n    }\n    for &entry, ordinal in value.entries {\n    if !goose_wire_workspace::work(ws, 1, 0) { return false; }\n    if ordinal != state.frames[depth].index { continue; }\n    let key_path_mark = ws.path.len;\n    defer model_path_pop(ws, key_path_mark);\n    if !goose_wire_capture::entry_path(entry, ordinal as u64, ws) { return false; }\n    if pc == 1 {\n    {\n    let name, readable = goose_wire_capture::key(entry, ws);\n    if !readable { return false; }\n    if !goose_wire_encode::text(doc, ws, name) { return false; }\n    }\n    state.frames[depth].pc = 2;\n    return true;\n    }\n    if pc == 2 {\n    if entry.value.tokens.len == 0 || entry.value.tokens.len as u64 > 0xFFFFFFFF || entry.value.tokens[0].next as u64 != entry.value.tokens.len as u64 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"captured value has no complete root\"); }\n    state.frames[depth].pc = 3;\n    return resume_push(state, ws, 0, false, 0, ResumeKind.Replay, entry.value.tokens.len as u32);\n    }\n    if pc == 3 {\n    if state.frames.len > depth + 1 { return resume_replay(entry.value, state, depth + 1, doc, ws); }\n    state.frames[depth].index++;\n    state.frames[depth].pc = 1;\n    return true;\n    }\n    }\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid captured member continuation\");\n}\n");
 }
 fn name_steps(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&, index: u32) {
     let shape = plan.shapes[index];
-    format(out, "fn resume_names_", index, "<S,V>(value: V&, state: S&, depth: i64, ws: goose_wire_workspace::DecodeWorkspace&, flags: i64&) -> bool {\n");
+    format(out, "fn resume_names_", index, "<S,V>(value: V&, state: S&, names: goose_wire_capture::OutputNames&, known: bool, ws: goose_wire_workspace::DecodeWorkspace&, flags: i64&) -> bool {\n");
+    if goose_wire_derive_struct_tag::selected(meta, side, graph.nodes[shape.type_id]) {
+        out.append("    if known && !goose_wire_capture::admit_name(names, ");
+        goose_wire_derive_input::literal(out, goose_wire_derive_input::string(side, graph.nodes[shape.type_id].policy, "tag"));
+        out.append(", ws) { return false; }\n");
+    }
     for i in shape.field_count {
         let field = plan.fields[shape.field_start + i]; if !field.serialize { continue; }
-        // Ordinary names were already admitted during counting. Non-text
-        // map keys have no field-name comparison in this preflight pass.
         let map = field.flatten && goose_wire_derive_flatten::map(meta, graph.nodes[field.type_id].record);
-        if !field.capture && (!field.flatten || (map &&
-           goose_wire_derive_builtin::semantic_kind(meta, graph.nodes[goose_wire_derive_builtin::map_types(graph, meta, field.type_id).key].record) != goose_wire_model::TEXT)) {
+        if map && goose_wire_derive_builtin::semantic_kind(meta, graph.nodes[goose_wire_derive_builtin::map_types(graph, meta, field.type_id).key].record) != goose_wire_model::TEXT {
             out.append("    flags++;\n");
             continue;
         }
-        out.append("    {\n    let include = state.flags[flags]; flags++;\n    if include {\n");
-        if field.capture || map {
+        out.append("    {\n    let include = state.flags[flags]; flags++;\n    if include");
+        if field.capture || map { out.append(" && !known"); }
+        else if !field.flatten { out.append(" && known"); }
+        out.append(" {\n");
+        if !field.capture && !field.flatten {
+            goose_wire_derive_emit::field_path(out, meta, field);
+            out.append("    if !goose_wire_capture::admit_name(names, ");
+            goose_wire_derive_input::literal(out, goose_wire_derive_policy::span(plan, field.output_start, field.output_size));
+            out.append(", ws) { return false; }\n");
+            goose_wire_derive_emit::path_end(out);
+        } else if field.capture || map {
             goose_wire_derive_emit::field_path(out, meta, field);
             out.append("    for &entry, ordinal in value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(".entries {\n    let key_path_mark = ws.path.len;\n    defer model_path_pop(ws, key_path_mark);\n");
             if field.capture {
-                out.append("    if !goose_wire_capture::entry_path(entry, ordinal as u64, ws) { return false; }\n    {\n    let name, readable = goose_wire_capture::key(entry, ws);\n    if !readable { return false; }\n    if !resume_name(state, ws, depth, name) { return false; }\n    }\n");
-            } else { out.append("    if !model_path(ws, goose_wire_error::SegmentKind.Key, ordinal as u64, entry.key.bytes) || !resume_name(state, ws, depth, entry.key.bytes) { return false; }\n"); }
+                out.append("    if !goose_wire_capture::entry_path(entry, ordinal as u64, ws) || !goose_wire_capture::admit_entry_name(names, entry, ws) { return false; }\n");
+            } else { out.append("    if !model_path(ws, goose_wire_error::SegmentKind.Key, ordinal as u64, entry.key.bytes) || !goose_wire_capture::admit_name(names, entry.key.bytes, ws) { return false; }\n"); }
             out.append("    }\n");
             goose_wire_derive_emit::path_end(out);
         } else {
             goose_wire_derive_emit::field_path(out, meta, field);
             if goose_wire_derive_flatten_enum::selected(graph, meta, field.type_id) {
-                format(out, "    if !resume_names_enum_", field.type_id, "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, depth, ws, flags) { return false; }\n");
+                format(out, "    if !resume_names_enum_", field.type_id, "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, names, known, ws, flags) { return false; }\n");
             } else {
-                format(out, "    if !resume_names_", goose_wire_derive_flatten::child_shape(plan, field), "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, depth, ws, flags) { return false; }\n");
+                format(out, "    if !resume_names_", goose_wire_derive_flatten::child_shape(plan, field), "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, names, known, ws, flags) { return false; }\n");
             }
             goose_wire_derive_emit::path_end(out);
         }
@@ -88,29 +98,29 @@ fn enum_flat_helpers(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan
     let node = graph.nodes[id];
     goose_wire_derive_source_map::marker(out, node.record);
     format(out, "fn resume_count_enum_", id, "<S>(value: "); parameter(out, graph, meta, id);
-    out.append(", state: S&, ws: goose_wire_workspace::DecodeWorkspace&, depth: i64) -> u64, bool {\n    match value {\n");
+    out.append(", state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> u64, bool {\n    match value {\n");
     for shape, index in plan.shapes {
         if shape.type_id != id { continue; }
         goose_wire_derive_flatten_enum::arm(out, meta, node, shape);
         out.append("    let variant_path_mark = ws.path.len;\n    if !model_path(ws, goose_wire_error::SegmentKind.Variant, "); format(out, shape.variant, ", "); goose_wire_derive_input::literal(out, goose_wire_derive_input::string(meta, shape.record, "name")); out.append(") { return 0, false; }\n    defer model_path_pop(ws, variant_path_mark);\n");
         if !goose_wire_derive_enums::enabled(side, shape.policy, true) { out.append("    goose_wire_workspace::fail(ws, goose_wire_error::Category.UnknownVariant, 0, \"variant is skipped for serialization\"); return 0, false;\n"); }
         else {
-            out.append("    if !resume_name(state, ws, depth, "); goose_wire_derive_input::literal(out, goose_wire_derive_input::string(side, node.policy, "tag")); out.append(") { return 0, false; }\n");
             if shape.field_count == 0 { out.append("    return 1, true;\n"); }
-            else { format(out, "    let count, ok = resume_count_", index, "(payload, state, ws, depth);\n    if !ok { return 0, false; }\n    if count >= ws.limits.members { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"flattened enum member count exceeded\"); return 0, false; }\n    return count + 1, true;\n"); }
+            else { format(out, "    let count, ok = resume_count_", index, "(payload, state, ws);\n    if !ok { return 0, false; }\n    if count >= ws.limits.members { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"flattened enum member count exceeded\"); return 0, false; }\n    return count + 1, true;\n"); }
         }
         out.append("    },\n");
     }
     out.append("    }\n}\n");
     format(out, "fn resume_names_enum_", id, "<S>(value: "); parameter(out, graph, meta, id);
-    out.append(", state: S&, depth: i64, ws: goose_wire_workspace::DecodeWorkspace&, flags: i64&) -> bool {\n    match value {\n");
+    out.append(", state: S&, names: goose_wire_capture::OutputNames&, known: bool, ws: goose_wire_workspace::DecodeWorkspace&, flags: i64&) -> bool {\n    match value {\n");
     for shape, index in plan.shapes {
         if shape.type_id != id { continue; }
         goose_wire_derive_flatten_enum::arm(out, meta, node, shape);
         goose_wire_derive_emit::path_begin(out, "variant_path", "Variant", shape.variant as u64, goose_wire_derive_input::string(meta, shape.record, "name"));
+        out.append("    if known && !goose_wire_capture::admit_name(names, "); goose_wire_derive_input::literal(out, goose_wire_derive_input::string(side, node.policy, "tag")); out.append(", ws) { return false; }\n");
         if !goose_wire_derive_enums::enabled(side, shape.policy, true) { out.append("    return goose_wire_workspace::fail(ws, goose_wire_error::Category.UnknownVariant, 0, \"variant is skipped for serialization\");\n"); }
         else if shape.field_count == 0 { out.append("    return true;\n"); }
-        else { format(out, "    return resume_names_", index, "(payload, state, depth, ws, flags);\n"); }
+        else { format(out, "    return resume_names_", index, "(payload, state, names, known, ws, flags);\n"); }
         goose_wire_derive_emit::path_end(out);
         out.append("    },\n");
     }
@@ -137,11 +147,9 @@ fn counts(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
         if !graph.nodes[shape.type_id].encode_needed || goose_wire_derive_builtin::is_builtin(meta, graph.nodes[shape.type_id].record) || goose_wire_derive_conversion::replaces(side, graph.nodes[shape.type_id].policy, true) || (shape.variant >= 0 && !goose_wire_derive_enums::enabled(side, shape.policy, true)) { continue; }
         if goose_wire_derive_policy::hook(side, shape.policy, "serialize_with").len != 0 { continue; }
         goose_wire_derive_source_map::marker(out, shape.record);
-        format(out, "fn resume_count_", index, "<S,V>(value: V&, state: S&, ws: goose_wire_workspace::DecodeWorkspace&, depth: i64) -> u64, bool {\n    var count: u64 = 0;\n");
+        format(out, "fn resume_count_", index, "<S,V>(value: V&, state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> u64, bool {\n    var count: u64 = 0;\n");
         if goose_wire_derive_struct_tag::selected(meta, side, graph.nodes[shape.type_id]) {
-            out.append("    count = 1;\n    if !resume_name(state, ws, depth, ");
-            goose_wire_derive_input::literal(out, goose_wire_derive_input::string(side, graph.nodes[shape.type_id].policy, "tag"));
-            out.append(") { return 0, false; }\n");
+            out.append("    count = 1;\n");
         }
         for i in shape.field_count {
             let field = plan.fields[shape.field_start + i]; if !field.serialize { continue; }
@@ -153,14 +161,11 @@ fn counts(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
             if predicate.len != 0 { out.append("!omit"); }
             else if !field.presence { out.append("true"); }
             out.append(";\n    state.flags.push(include);\n    if include {\n");
-            if !field.flatten && !field.capture {
-                out.append("    if !resume_name(state, ws, depth, "); goose_wire_derive_input::literal(out, goose_wire_derive_policy::span(plan, field.output_start, field.output_size)); out.append(") { return 0, false; }\n");
-            }
             if field.capture { out.append("    let add = value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(".entries.len as u64;\n"); }
             else if !field.flatten { out.append("    let add: u64 = 1;\n"); }
             else if goose_wire_derive_flatten::map(meta, graph.nodes[field.type_id].record) { out.append("    let add = value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(".entries.len as u64;\n"); }
-            else if goose_wire_derive_flatten_enum::selected(graph, meta, field.type_id) { format(out, "    let add, ok = resume_count_enum_", field.type_id, "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, ws, depth);\n    if !ok { return 0, false; }\n"); }
-            else { format(out, "    let add, ok = resume_count_", goose_wire_derive_flatten::child_shape(plan, field), "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, ws, depth);\n    if !ok { return 0, false; }\n"); }
+            else if goose_wire_derive_flatten_enum::selected(graph, meta, field.type_id) { format(out, "    let add, ok = resume_count_enum_", field.type_id, "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, ws);\n    if !ok { return 0, false; }\n"); }
+            else { format(out, "    let add, ok = resume_count_", goose_wire_derive_flatten::child_shape(plan, field), "(value."); out.append(goose_wire_derive_input::string(meta, field.record, "name")); out.append(", state, ws);\n    if !ok { return 0, false; }\n"); }
             out.append("    if !goose_wire_model::within(count, add, ws.limits.members) { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"generated struct field count exceeded\"); return 0, false; }\n    count += add;\n    }\n    }\n");
         }
         out.append("    return count, true;\n}\n\n");
@@ -199,19 +204,19 @@ fn shape_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose
         out.append("    state.frames[depth].pc = 3;\n    return true;\n");
     } else {
         out.append("    if !state.frames[depth].flat {\n");
-        if tracked {
-            out.append("    state.frames[depth].name_scope = state.names.len;\n");
-            if enum_internal { out.append("    if !resume_name(state, ws, depth, "); goose_wire_derive_input::literal(out, tag); out.append(") { return false; }\n"); }
-        }
         if positional { format(out, "    let count: u64 = ", shape.field_count, ";\n"); }
         else {
             out.append("    let flags = state.flags.len;\n");
-            format(out, "    let counted_members, ok = resume_count_", index, "(value, state, ws, depth);\n    if !ok { return false; }\n    state.frames[depth].flag_cursor = flags;\n");
+            format(out, "    let counted_members, ok = resume_count_", index, "(value, state, ws);\n    if !ok { return false; }\n    state.frames[depth].flag_cursor = flags;\n");
             if enum_internal { out.append("    if counted_members >= ws.limits.members { return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"internal tag exceeds the field count budget\"); }\n"); }
             out.append("    let count = counted_members"); if dynamic && enum_internal { out.append(" + 1"); } out.append(";\n");
         }
         if tracked {
-            format(out, "    var names_cursor = state.frames[depth].flag_cursor;\n    if !resume_names_", index, "(value, state, depth, ws, names_cursor) { return false; }\n    state.frames[depth].names_ready = true;\n");
+            // Known names win regardless of declaration order. Both passes use the
+            // cached inclusion flags; no predicates or projections run again.
+            out.append("    var names = goose_wire_capture::OutputNames {};\n    defer goose_wire_capture::release_names(names, ws);\n");
+            if enum_internal { out.append("    if !goose_wire_capture::admit_name(names, "); goose_wire_derive_input::literal(out, tag); out.append(", ws) { return false; }\n"); }
+            format(out, "    for known in [true, false] {\n    var names_cursor = state.frames[depth].flag_cursor;\n    if !resume_names_", index, "(value, state, names, known, ws, names_cursor) { return false; }\n    }\n");
         }
         if dynamic { goose_wire_derive_capture::begin_mapping(out, graph, plan, meta, side, index, payload_only); }
         else if enum_internal {
@@ -222,7 +227,7 @@ fn shape_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose
         format(out, if shape.variant >= 0 && !payload_only { goose_wire_derive_policy::variant_kind(shape) } else { shape.payload_kind });
         format(out, ", true, count, ", if shape.variant >= 0 && !payload_only { shape.variant } else { 0 }, ") { return false; }\n");
         if !positional || !payload_only {
-            out.append("    if !goose_wire_encode::identity(doc, ws, token, ");
+            format(out, "    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", shape.type_id, ", ");
             var type_wire: u8[>..] = []; goose_wire_derive_emit::wire_name(type_wire, graph, plan, meta, side, shape.type_id); goose_wire_derive_input::literal(out, type_wire); out.append(", ");
             var variant_wire: u8[>..] = []; if shape.variant >= 0 && !payload_only { goose_wire_derive_emit::wire_name(variant_wire, graph, plan, meta, side, shape.type_id, shape.variant); } goose_wire_derive_input::literal(out, variant_wire);
             out.append(") { return false; }\n");
@@ -232,7 +237,7 @@ fn shape_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose
     }
     out.append("    }\n");
     if internal {
-        out.append("    if pc == 1 {\n    if !resume_name(state, ws, depth, "); goose_wire_derive_input::literal(out, tag); out.append(") || !goose_wire_encode::text(doc, ws, "); goose_wire_derive_input::literal(out, tag); out.append(") { return false; }\n"); advance(out, 2); out.append("    }\n    if pc == 2 {\n    if !goose_wire_encode::text(doc, ws, ");
+        out.append("    if pc == 1 {\n    if !goose_wire_encode::text(doc, ws, "); goose_wire_derive_input::literal(out, tag); out.append(") { return false; }\n"); advance(out, 2); out.append("    }\n    if pc == 2 {\n    if !goose_wire_encode::text(doc, ws, ");
         var wire: u8[>..] = []; goose_wire_derive_emit::wire_name(wire, graph, plan, meta, side, shape.type_id, shape.variant); goose_wire_derive_input::literal(out, wire); out.append(") { return false; }\n"); advance(out, 3); out.append("    }\n");
     }
     var ordinal: u32 = 0;
@@ -244,13 +249,13 @@ fn shape_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose
         if named { format(out, "    let include = state.flags[state.frames[depth].flag_cursor];\n    state.frames[depth].flag_cursor++;\n    if !include { state.frames[depth].pc = ", base + 3, "; return true; }\n"); }
         goose_wire_derive_emit::field_path(out, meta, field);
         if !field.flatten && !field.capture && named {
-            out.append("    if !resume_name(state, ws, depth, "); goose_wire_derive_input::literal(out, goose_wire_derive_policy::span(plan, field.output_start, field.output_size)); out.append(") || !goose_wire_encode::text(doc, ws, "); goose_wire_derive_input::literal(out, goose_wire_derive_policy::span(plan, field.output_start, field.output_size)); out.append(") { return false; }\n");
+            out.append("    if !goose_wire_encode::text(doc, ws, "); goose_wire_derive_input::literal(out, goose_wire_derive_policy::span(plan, field.output_start, field.output_size)); out.append(") { return false; }\n");
         }
         advance(out, base + 1); goose_wire_derive_emit::path_end(out); format(out, "    }\n    if pc == ", base + 1, " {\n");
         goose_wire_derive_emit::field_path(out, meta, field);
         let custom = field.capture || goose_wire_derive_policy::hook(side, field.policy, "serialize_with").len != 0 || goose_wire_derive_input::string(side, field.policy, "wire").len != 0;
         if field.capture {
-            format(out, "    state.frames[depth].pc = ", base + 2, ";\n    return resume_push(state, ws, ", field.type_id, ", true, state.frames[depth].flag_cursor, state.frames[depth].name_scope, ResumeKind.Members);\n");
+            format(out, "    state.frames[depth].pc = ", base + 2, ";\n    return resume_push(state, ws, ", field.type_id, ", true, state.frames[depth].flag_cursor, ResumeKind.Members);\n");
         }
         else if goose_wire_derive_composition::selected(side, field.policy) { composition_push(out, field.record, goose_wire_derive_composition::child(side, field.policy, "as"), base + 2); }
         else if custom { field_value(out, graph, meta, side, field); advance(out, base + 3); }
@@ -287,20 +292,6 @@ fn collection(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose
         else { child_ok && goose_wire_derive_input::string(meta, graph.nodes[child as u32].record, "placement") == "fixed" };
     let text_key = map && goose_wire_derive_builtin::semantic_kind(meta, graph.nodes[types.key].record) == goose_wire_model::TEXT;
     out.append("    if pc == 0 {\n    if !state.frames[depth].flat && !goose_wire_encode::begin_compound(doc, ws, "); out.append(if map { "goose_wire_model::MAP" } else { "goose_wire_model::SEQUENCE" }); out.append(", true, value"); out.append(if map { ".entries.len" } else { ".len" }); out.append(" as u64, 0) { return false; }\n"); advance(out, 1); out.append("    }\n    if pc == 1 {\n    if state.frames[depth].index == value"); out.append(if map { ".entries.len" } else { ".len" }); out.append(" {\n    if !state.frames[depth].flat && !goose_wire_encode::end_compound(doc, ws) { return false; }\n"); pop(out); out.append("    }\n");
-    if text_key {
-        out.append("    if state.frames[depth].flat {\n");
-        if fixed {
-            goose_wire_derive_composition::write_path_begin(out, "Key", "state.frames[depth].index as u64", "value.entries[state.frames[depth].index].key.bytes", true);
-            out.append("    if !resume_name(state, ws, depth, value.entries[state.frames[depth].index].key.bytes) { return false; }\n");
-            goose_wire_derive_composition::write_path_end(out);
-        } else {
-            out.append("    for &entry, index in value.entries {\n    if !goose_wire_workspace::work(ws, 1, 0) { return false; }\n    if index == state.frames[depth].index {\n");
-            goose_wire_derive_composition::write_path_begin(out, "Key", "index as u64", "entry.key.bytes", true);
-            out.append("    if !resume_name(state, ws, depth, entry.key.bytes) { return false; }\n");
-            goose_wire_derive_composition::write_path_end(out); out.append("    break;\n    }\n    }\n");
-        }
-        out.append("    }\n");
-    }
     goose_wire_derive_composition::write_path_begin(out, if map { "Key" } else { "Index" }, "state.frames[depth].index as u64", "");
     if map { child_push(out, types.key, 2, field, key); }
     else if child_ok { child_push(out, child as u32, 2, field, item); }
@@ -370,7 +361,7 @@ fn enum_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_
             goose_wire_derive_emit::path_end(out); out.append("    },\n"); continue;
         }
         if !untagged && (!external || goose_wire_derive_enums::identifier(side, node.policy)) {
-            out.append("    if ws.format == goose_wire_model::Format.Postcard {\n");
+            out.append("    if goose_wire_model::positional_variants(ws.format) {\n");
             if unit { goose_wire_derive_enums::native_header(out, graph, plan, meta, side, shape, true); }
             else {
                 out.append("    if pc == 0 {\n");
@@ -396,7 +387,7 @@ fn enum_step(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_
                 if !unit { out.append("    if pc == 3 {\n    if !goose_wire_encode::text(doc, ws, "); goose_wire_derive_input::literal(out, goose_wire_derive_input::string(side, node.policy, "content")); out.append(") { return false; }\n"); advance(out, 4); out.append("    }\n"); }
             }
             if !unit {
-                format(out, "    if pc == ", if wrapper { 4 } else { 0 }, " {\n    state.frames[depth].pc = 5;\n    return resume_push(state, ws, ", graph.nodes.len as u32 + index as u32, ", state.frames[depth].flat, if state.frames[depth].flat { state.frames[depth].flag_cursor } else { -1 }, if state.frames[depth].flat { state.frames[depth].name_scope } else { -1 }, ResumeKind.Payload);\n    }\n    if pc == 5 {\n    if state.frames.len > depth + 1 { return resume_shape_", index, "(payload, state, depth + 1, doc, ws); }\n"); advance(out, 6); out.append("    }\n");
+                format(out, "    if pc == ", if wrapper { 4 } else { 0 }, " {\n    state.frames[depth].pc = 5;\n    return resume_push(state, ws, ", graph.nodes.len as u32 + index as u32, ", state.frames[depth].flat, if state.frames[depth].flat { state.frames[depth].flag_cursor } else { -1 }, ResumeKind.Payload);\n    }\n    if pc == 5 {\n    if state.frames.len > depth + 1 { return resume_shape_", index, "(payload, state, depth + 1, doc, ws); }\n"); advance(out, 6); out.append("    }\n");
             }
             out.append("    if pc == 6 {\n"); if wrapper { out.append("    if !state.frames[depth].flat && !goose_wire_encode::end_compound(doc, ws) { return false; }\n"); } pop(out); out.append("    }\n");
         }
@@ -529,7 +520,7 @@ fn encoder_scope(graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive
 }
 fn encoders(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&) -> bool {
     goose_wire_derive_source_map::clear(out);
-    out.append("fn resume_release_scratch<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let bytes = state.frames.len as u64 * storage_size(ResumeFrame {}) as u64 + state.flags.len as u64 + state.names.len as u64 * storage_size(ResumeName { 0, 0 }) as u64 + state.name_bytes.len as u64 + state.projection_bytes;\n    if !goose_wire_workspace::release_scratch(ws, bytes, 0) { return false; }\n    state.frames.clear(); state.flags.clear(); state.names.clear(); state.name_bytes.clear();\n    return true;\n}\n");
+    out.append("fn resume_release_scratch<S>(state: S&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    let bytes = state.frames.len as u64 * storage_size(ResumeFrame {}) as u64 + state.flags.len as u64 + state.projection_bytes;\n    if !goose_wire_workspace::release_scratch(ws, bytes, 0) { return false; }\n    state.frames.clear(); state.flags.clear();\n    return true;\n}\n");
     var scope: bool[>..] = [];
     var pending: u32[>..] = [];
     for root in graph.roots {
@@ -538,7 +529,7 @@ fn encoders(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_w
         goose_wire_derive_source_map::marker(out, graph.nodes[root].record);
         var symbol: u8[>..] = []; goose_wire_derive_emit::public_name(symbol, graph, meta, root);
         out.append("// JSON checkpoints expose the append-only encoded prefix. Binary backends\n// currently retain encoded-root output until finish; frames are still native.\nroot struct EncodeState_"); out.append(symbol); out.append("<E> {\n    value: "); parameter(out, graph, meta, root);
-        out.append(",\n    progress: goose_wire_stream::DrainState = goose_wire_stream::DrainState {},\n    // Scratch keeps offsets/values only. Grow-shrink storage prevents the\n    // frozen input from borrowing these buffers while a resume reclaims them.\n    frames: ResumeFrame[>..<] = [], flags: bool[>..<] = [],\n    names: ResumeName[>..<] = [], name_bytes: u8[>..<] = [], projection_bytes: u64 = 0,\n    state: goose_wire_model::State = goose_wire_model::State.Ready,\n    workspace_id: u64 = 0, workspace_generation: u64 = 0,\n    limits: goose_wire_model::Limits = goose_wire_model::Limits {}, options_id: u64 = 0,\n");
+        out.append(",\n    progress: goose_wire_stream::DrainState = goose_wire_stream::DrainState {},\n    // Scratch keeps offsets/values only. Grow-shrink storage prevents the\n    // frozen input from borrowing these buffers while a resume reclaims them.\n    frames: ResumeFrame[>..<] = [], flags: bool[>..<] = [],\n    projection_bytes: u64 = 0,\n    state: goose_wire_model::State = goose_wire_model::State.Ready,\n    workspace_id: u64 = 0, workspace_generation: u64 = 0,\n    limits: goose_wire_model::Limits = goose_wire_model::Limits {}, options_id: u64 = 0,\n");
         for id in pending {
             if !goose_wire_derive_conversion::replaces(side, graph.nodes[id].policy, true) { continue; }
             format(out, "    projection_", id, ": ResumeProjection_", id, "[>..] = [],\n");
@@ -558,16 +549,6 @@ fn encoders(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_w
         out.append("fn cancel_encode_"); out.append(symbol); out.append("<E>(state: EncodeState_"); out.append(symbol); out.append("<E>&, encoder: E&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    if state.workspace_id != ws.identity || state.workspace_generation != ws.generation || state.options_id != ws.options_id || state.limits != ws.limits || !goose_wire_encode::bound_to(encoder, ws) || (state.state != goose_wire_model::State.Active && state.state != goose_wire_model::State.Suspended) {\n    return goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, 0, \"invalid generated encoder cancellation\");\n    }\n    goose_wire_stream::cancel(state.progress, ws);\n    if !resume_release(state, ws) { state.state = ws.state; return false; }\n    goose_wire_encode::abort(encoder, ws);\n    state.state = goose_wire_model::State.Cancelled;\n    return false;\n}\n\n");
     }
     return true;
-}
-fn selected_format(side: goose_wire_tape::DocumentOwner&, name: const u8[:]) -> bool {
-    let formats = goose_wire_derive_input::member(side, 0, "formats");
-    if formats == goose_wire_derive_input::ABSENT { return false; }
-    var at = formats + 1;
-    while at < side.tokens[formats].next {
-        if goose_wire_derive_input::text(side, at) == name { return true; }
-        at = side.tokens[at].next;
-    }
-    return false;
 }
 fn decoder_state(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, root: u32, owned: bool) {
     goose_wire_derive_source_map::marker(out, graph.nodes[root].record);
@@ -692,10 +673,10 @@ fn decoders(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_w
         if !graph.nodes[root].deserialize { continue; }
         let owned = goose_wire_derive_conversion::caller_owned(graph, meta, side, root);
         decoder_state(out, graph, meta, root, owned);
-        if selected_format(side, "json") { decoder_format(out, graph, meta, root, "json", "goose_wire_json", "JSON", owned); }
-        if selected_format(side, "cbor") { decoder_format(out, graph, meta, root, "cbor", "goose_wire_cbor_stream", "CBOR", owned); }
-        if selected_format(side, "msgpack") { decoder_format(out, graph, meta, root, "msgpack", "goose_wire_msgpack_stream", "MessagePack", owned); }
-        if selected_format(side, "postcard") { decoder_format(out, graph, meta, root, "postcard", "goose_wire_postcard_stream", "Postcard", owned); }
+        if goose_wire_derive_policy::selected_format(side, "json") { decoder_format(out, graph, meta, root, "json", "goose_wire_json", "JSON", owned); }
+        if goose_wire_derive_policy::selected_format(side, "cbor") { decoder_format(out, graph, meta, root, "cbor", "goose_wire_cbor_stream", "CBOR", owned); }
+        if goose_wire_derive_policy::selected_format(side, "msgpack") { decoder_format(out, graph, meta, root, "msgpack", "goose_wire_msgpack_stream", "MessagePack", owned); }
+        if goose_wire_derive_policy::selected_format(side, "postcard") { decoder_format(out, graph, meta, root, "postcard", "goose_wire_postcard_stream", "Postcard", owned); }
     }
 }
 fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&) -> bool {
@@ -712,13 +693,13 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
     for root in graph.roots {
         if graph.nodes[root].deserialize && (graph.nodes[root].decode_borrows || item_root(graph, meta, side, root)) { format(out, "import ", runtime_crate, ".borrowed;\n"); break; }
     }
-    if selected_format(side, "json") { format(out, "import ", runtime_crate, ".json_format;\nimport ", runtime_crate, ".json_items;\n"); }
-    if selected_format(side, "cbor") || selected_format(side, "msgpack") || selected_format(side, "postcard") {
+    if goose_wire_derive_policy::selected_format(side, "json") { format(out, "import ", runtime_crate, ".json_format;\nimport ", runtime_crate, ".json_items;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "cbor") || goose_wire_derive_policy::selected_format(side, "msgpack") || goose_wire_derive_policy::selected_format(side, "postcard") {
         format(out, "import ", runtime_crate, ".binary_items;\n");
     }
-    if selected_format(side, "cbor") { format(out, "import ", runtime_crate, ".cbor_stream;\n"); }
-    if selected_format(side, "msgpack") { format(out, "import ", runtime_crate, ".msgpack;\nimport ", runtime_crate, ".msgpack_stream;\n"); }
-    if selected_format(side, "postcard") { format(out, "import ", runtime_crate, ".postcard_stream;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "cbor") { format(out, "import ", runtime_crate, ".cbor_stream;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "msgpack") { format(out, "import ", runtime_crate, ".msgpack;\nimport ", runtime_crate, ".msgpack_stream;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "postcard") { format(out, "import ", runtime_crate, ".postcard_stream;\n"); }
     runtime(out);
     if captured { capture_runtime(out); }
     if !projections(out, graph, plan, meta, side) { return false; }
@@ -728,7 +709,7 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
     if !encoders(out, graph, plan, meta, side) { return false; }
     decoders(out, graph, meta, side);
     for name in ["json", "cbor", "msgpack", "postcard"] {
-        if selected_format(side, name) { array_items(out, graph, meta, side, name); }
+        if goose_wire_derive_policy::selected_format(side, name) { array_items(out, graph, meta, side, name); }
     }
     goose_wire_derive_source_map::clear(out);
     return true;
@@ -887,7 +868,7 @@ fn composition_call(out: u8[>..]&, field: u32, at: u32, expression: const u8[:])
     format(out, "resume_composition_", field, "_", at, "("); out.append(expression); out.append(", state, depth + 1, doc, ws)");
 }
 fn composition_push(out: u8[>..]&, field: u32, at: u32, pc: u32) {
-    format(out, "    state.frames[depth].pc = ", pc, ";\n    return resume_push(state, ws, ", at, ", false, -1, -1, ResumeKind.Composition, ", field, ");\n");
+    format(out, "    state.frames[depth].pc = ", pc, ";\n    return resume_push(state, ws, ", at, ", false, -1, ResumeKind.Composition, ", field, ");\n");
 }
 fn child_call(out: u8[>..]&, type_id: u32, expression: const u8[:], field: u32, at: u32) {
     if field == goose_wire_derive_input::ABSENT { call(out, type_id, expression); }

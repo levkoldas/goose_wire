@@ -62,7 +62,35 @@ fn issue_identity() -> u64 {
     else if next_identity != 0 { next_identity++; }
     return result;
 }
-enum Format { Model, JSON, CBOR, MessagePack, Postcard }
+enum Format {
+    Model, JSON, CBOR, MessagePack, Postcard,
+    TOML, CSV, TSV, JSON5, JSONC, NDJSON, URLEncoded, INI,
+    YAML, XML, Protobuf, BSON,
+    Avro, Bincode, Borsh, RON, KDL, Thrift,
+    FlatBuffers, CapnProto, FlexBuffers, Ion, Smile, UBJSON,
+    ArrowIPC, Parquet, ORC
+}
+fn format_name(format: Format) -> const u8[:] {
+    match format {
+        Model => "model", JSON => "json", CBOR => "cbor", MessagePack => "msgpack", Postcard => "postcard",
+        TOML => "toml", CSV => "csv", TSV => "tsv", JSON5 => "json5", JSONC => "jsonc", NDJSON => "ndjson",
+        URLEncoded => "urlencoded", INI => "ini", YAML => "yaml", XML => "xml", Protobuf => "protobuf", BSON => "bson",
+        Avro => "avro", Bincode => "bincode", Borsh => "borsh", RON => "ron", KDL => "kdl", Thrift => "thrift",
+        FlatBuffers => "flatbuffers", CapnProto => "capnproto", FlexBuffers => "flexbuffers",
+        Ion => "ion", Smile => "smile", UBJSON => "ubjson", ArrowIPC => "arrow-ipc", Parquet => "parquet", ORC => "orc",
+    }
+}
+fn json_family(format: Format) -> bool {
+    format == Format.JSON || format == Format.JSON5 || format == Format.JSONC || format == Format.NDJSON
+}
+// These schemas address variants by declaration ordinal and preserve
+// explicit option/newtype boundaries rather than applying named tagging.
+fn positional_variants(format: Format) -> bool {
+    format == Format.Postcard || format == Format.Bincode || format == Format.Borsh
+}
+// Only unschematized delimited fields and explicitly strict form records
+// offer target-directed numeric and boolean reads of TEXT tokens.
+let TEXT_RECORD: u64 = 8;
 enum State { Ready, Active, Suspended, Complete, Failed, Cancelled }
 // Explicit test instrumentation; ordinary operations leave this disabled.
 enum TestFailureMode { Disabled, Observe, FailAt }
@@ -181,6 +209,33 @@ fn capabilities(format: Format) -> Capabilities {
         CBOR => Capabilities { format, true, true, true, true, false, false, 128, true, false, true },
         MessagePack => Capabilities { format, true, true, true, false, false, false, 64, false, true, true },
         Postcard => Capabilities { format, false, true, true, false, false, false, 128, false, false, true },
+        TOML => Capabilities { format, true, false, false, true, true, true, 64, false, true, true },
+        CSV => Capabilities { format, true, false, false, true, true, true, 0, false, false, true },
+        TSV => Capabilities { format, true, false, false, true, true, true, 0, false, false, true },
+        JSON5 => Capabilities { format, true, false, false, true, true, true, 128, false, false, true },
+        JSONC => Capabilities { format, true, false, false, true, true, true, 128, false, false, true },
+        NDJSON => Capabilities { format, true, false, false, true, true, true, 128, false, false, true },
+        URLEncoded => Capabilities { format, true, false, false, true, true, true, 0, false, false, true },
+        INI => Capabilities { format, true, false, false, true, true, true, 0, false, false, true },
+        YAML => Capabilities { format, true, true, true, true, true, true, 128, true, false, true },
+        XML => Capabilities { format, true, false, false, true, true, true, 0, false, false, true },
+        Protobuf => Capabilities { format, false, true, false, false, false, false, 64, false, false, true },
+        BSON => Capabilities { format, true, true, false, false, false, false, 64, false, true, true },
+        Avro => Capabilities { format, false, true, false, true, false, false, 64, false, false, true },
+        Bincode => Capabilities { format, false, true, true, false, false, false, 128, false, false, true },
+        Borsh => Capabilities { format, false, true, true, false, false, false, 128, false, false, true },
+        RON => Capabilities { format, true, true, true, true, true, true, 128, false, false, true },
+        KDL => Capabilities { format, true, false, false, true, true, true, 128, true, false, true },
+        Thrift => Capabilities { format, false, true, true, false, false, false, 64, false, false, true },
+        FlatBuffers => Capabilities { format, false, true, false, false, false, false, 64, false, false, true },
+        CapnProto => Capabilities { format, false, true, false, false, false, false, 64, false, false, true },
+        FlexBuffers => Capabilities { format, true, true, false, false, false, false, 64, false, false, true },
+        Ion => Capabilities { format, true, true, false, true, false, false, 128, true, true, true },
+        Smile => Capabilities { format, true, true, false, true, false, false, 128, false, false, true },
+        UBJSON => Capabilities { format, true, true, false, true, false, false, 64, false, false, true },
+        ArrowIPC => Capabilities { format, true, true, true, true, false, false, 64, false, true, true },
+        Parquet => Capabilities { format, true, true, true, false, false, false, 64, false, false, false },
+        ORC => Capabilities { format, true, true, true, false, false, false, 64, false, false, false },
     }
 }
 fn compound(kind: u8) -> bool {
@@ -189,6 +244,13 @@ fn compound(kind: u8) -> bool {
     kind == VARIANT_TUPLE || kind == VARIANT_STRUCT || kind == TAG
 }
 fn associative(kind: u8) -> bool { kind == MAP || kind == STRUCT || kind == VARIANT_STRUCT }
+// One model compound can disappear or introduce two levels on the wire.
+// Ordinal formats retain the model boundaries instead of wrapping a name.
+fn compound_nesting(kind: u8, format: Format) -> u8 {
+    if positional_variants(format) { return 1; }
+    if kind == SOME || kind == NEWTYPE || kind == VARIANT_UNIT { return 0; }
+    return if kind == VARIANT_TUPLE || kind == VARIANT_STRUCT { 2 } else { 1 };
+}
 
 struct Limits {
     input_bytes: u64 = 67108864,

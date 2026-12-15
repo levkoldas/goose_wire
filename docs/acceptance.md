@@ -6,9 +6,32 @@ builds the compiler and runs the suites. It imports measurements; it never
 runs the benchmark or approves a performance claim just because the data loaded.
 The [pre-rename measurements and seal](measurements.md) do not cover goose_wire.
 
+## Format interoperability
+
+The runner discovers native `*_test.goose` files and generator integration
+scripts. The original requirement ledger and performance matrix do not
+certify every feature of the additional formats. Independent reference
+checks have their own prerequisites; they are not application dependencies.
+For example, use `protoc` for Protocol Buffers and a separate Python
+environment with PyArrow and PyORC for the columnar checks:
+
+```sh
+GOOSE=compiler/build/reproducible/goose
+python3 interop/xml_differential.py "$GOOSE"
+python3 interop/protobuf_check.py
+python3 interop/arrow_ipc_pyarrow.py "$GOOSE"
+python3 interop/parquet_pyarrow.py "$GOOSE"
+python3 interop/orc_pyarrow.py "$GOOSE"
+```
+
+The [reference drivers](../interop/) also include corpus and cross-language
+checks for schema, document and compression codecs. Some require an upstream
+corpus or a separate reference toolchain. Keep these outside the locked
+development environment.
+
 ## 1. Measure the current checkout
 
-Follow the [native build guide](build.md) and [benchmark prerequisites](benchmarks.md#prerequisites).
+Follow the [development build guide](build.md#development-and-release-build) and [benchmark prerequisites](benchmarks.md#prerequisites).
 Acceptance also needs Bash, `jq`, Make, Git and a loadable MPFR shared library.
 Run from the repository root. Choose unused paths for the matrix and its review;
 never overwrite the bytes an earlier reviewer inspected.

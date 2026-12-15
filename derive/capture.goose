@@ -63,7 +63,7 @@ fn write_shape(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goos
                meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&, index: u32,
                tag_name: const u8[:] = "\xFF", payload_only: bool = false) {
     let shape = plan.shapes[index];
-    out.append("    var names: goose_wire_capture::OutputName[>..] = [];\n    defer ws.accounting.scratch_bytes -= names.len as u64 * goose_wire_capture::output_name_size();\n");
+    out.append("    var names = goose_wire_capture::OutputNames {};\n    defer goose_wire_capture::release_names(names, ws);\n");
     out.append(if tag_name == "\xFF" { "    var count: u64 = 0;\n" } else { "    var count: u64 = 1;\n" });
     for i in shape.field_count {
         let field = plan.fields[shape.field_start + i];
@@ -133,7 +133,7 @@ fn write_shape(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goos
     end_mapping(out, shape, payload_only);
 }
 fn writer(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, id: u32) {
-    out.append("    var names: goose_wire_capture::OutputName[>..] = [];\n    defer ws.accounting.scratch_bytes -= names.len as u64 * goose_wire_capture::output_name_size();\n    if !goose_wire_capture::admit_members(ws, value, names) { return false; }\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::MAP, true, value.entries.len as u64, 0) { return false; }\n    for &entry, ordinal in value.entries { if !goose_wire_capture::emit_entry(doc, ws, entry, ordinal as u64) { return false; } }\n    return goose_wire_encode::end_compound(doc, ws);\n");
+    out.append("    var names = goose_wire_capture::OutputNames {};\n    defer goose_wire_capture::release_names(names, ws);\n    if !goose_wire_capture::admit_members(ws, value, names) { return false; }\n    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::MAP, true, value.entries.len as u64, 0) { return false; }\n    for &entry, ordinal in value.entries { if !goose_wire_capture::emit_entry(doc, ws, entry, ordinal as u64) { return false; } }\n    return goose_wire_encode::end_compound(doc, ws);\n");
 }
 fn reader(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, id: u32) {
     out.append("    let result = ");
@@ -167,7 +167,7 @@ fn begin_mapping(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: go
     let shape = plan.shapes[index];
     if shape.variant >= 0 && !payload_only {
         out.append("    let token = goose_wire_encode::position(doc);\n");
-        format(out, "    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::VARIANT_NEWTYPE, true, 1, ", shape.variant, ") { return false; }\n    if !goose_wire_encode::identity(doc, ws, token, ");
+        format(out, "    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::VARIANT_NEWTYPE, true, 1, ", shape.variant, ") { return false; }\n    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", shape.type_id, ", ");
         var type_name: u8[>..] = [];
         goose_wire_derive_emit::wire_name(type_name, graph, plan, meta, side, shape.type_id);
         goose_wire_derive_input::literal(out, type_name); out.append(", ");

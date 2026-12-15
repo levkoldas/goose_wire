@@ -286,6 +286,40 @@ fn crates(graph: goose_wire_derive_graph::Graph&, side: goose_wire_tape::Documen
     }
     return true;
 }
+fn selected_format(side: goose_wire_tape::DocumentOwner&, name: const u8[:]) -> bool {
+    let formats = goose_wire_derive_input::member(side, 0, "formats");
+    if formats == goose_wire_derive_input::ABSENT { return name == "model"; }
+    var at = formats + 1;
+    while at < side.tokens[formats].next {
+        if goose_wire_derive_input::text(side, at) == name { return true; }
+        at = side.tokens[at].next;
+    }
+    return false;
+}
+// Direct targets have their own generated stream specializations. All
+// document modules share the generated Model writer and ValueRef reader.
+fn document_format(name: const u8[:]) -> bool {
+    name != "model" && name != "json" && name != "cbor" && name != "msgpack" && name != "postcard"
+}
+fn uses_model(side: goose_wire_tape::DocumentOwner&) -> bool {
+    let formats = goose_wire_derive_input::member(side, 0, "formats");
+    if formats == goose_wire_derive_input::ABSENT { return true; }
+    var at = formats + 1;
+    while at < side.tokens[formats].next {
+        let name = goose_wire_derive_input::text(side, at);
+        if name == "model" || document_format(name) { return true; }
+        at = side.tokens[at].next;
+    }
+    return false;
+}
+fn available(name: const u8[:]) -> bool {
+    const for <Name, F> in variants<goose_wire_model::Format> {
+        if name == goose_wire_model::format_name(F) {
+            return F != goose_wire_model::Format.ArrowIPC && F != goose_wire_model::Format.Parquet && F != goose_wire_model::Format.ORC;
+        }
+    }
+    return false;
+}
 fn select(graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&) -> bool {
     if !allowed(graph, side, 0, ["types", "formats", "effects", "adapters", "roots", "backends", "lookup"]) || !registrations(graph, meta, side) { return false; }
     let formats = goose_wire_derive_input::member(side, 0, "formats");
@@ -294,7 +328,10 @@ fn select(graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::Documen
         var at = formats + 1;
         while at < side.tokens[formats].next {
             let name = goose_wire_derive_input::text(side, at);
-            if name != "model" && name != "json" && name != "cbor" && name != "msgpack" && name != "postcard" { return goose_wire_derive_graph::fail(graph, "unknown requested wire format"); }
+            if !available(name) { return goose_wire_derive_graph::fail(graph, "unknown requested wire format or columnar format without a document mapping"); }
+            for prev in (formats + 1)..at {
+                if name == goose_wire_derive_input::text(side, prev as u32) { return goose_wire_derive_graph::fail(graph, "duplicate requested wire format"); }
+            }
             at = side.tokens[at].next;
         }
     }

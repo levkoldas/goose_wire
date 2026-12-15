@@ -351,7 +351,7 @@ fn native_header(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: go
     out.append("    let token = goose_wire_encode::position(doc);\n");
     if unit { format(out, "    if !goose_wire_encode::scalar(doc, ws, goose_wire_model::VARIANT_UNIT, ", shape.variant, ", 0) { return false; }\n"); }
     else { format(out, "    if !goose_wire_encode::begin_compound(doc, ws, goose_wire_model::VARIANT_NEWTYPE, true, 1, ", shape.variant, ") { return false; }\n"); }
-    out.append("    if !goose_wire_encode::identity(doc, ws, token, ");
+    format(out, "    if !goose_wire_encode::typed_identity(doc, ws, token, model_type_", shape.type_id, ", ");
     var type_name: u8[>..] = []; goose_wire_derive_emit::wire_name(type_name, graph, plan, meta, side, shape.type_id);
     goose_wire_derive_input::literal(out, type_name); out.append(", ");
     var name: u8[>..] = []; goose_wire_derive_emit::wire_name(name, graph, plan, meta, side, shape.type_id, shape.variant);
@@ -359,7 +359,7 @@ fn native_header(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: go
 }
 // Goose's typed hook receives the selected enum itself, including all native
 // fields. An internal hook emits members inside the tagged map; an adjacent
-// hook emits its content value. Native Postcard always uses the payload value.
+// hook emits its content value. A positional variant always uses the payload value.
 fn write_custom(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_derive_policy::Plan&,
                 meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&,
                 shape: goose_wire_derive_policy::Shape, hook: const u8[:]) {
@@ -367,7 +367,7 @@ fn write_custom(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goo
     let untagged = speculative(side, node, shape);
     if !untagged {
         let tagged = goose_wire_derive_input::member(side, node.policy, "tag") != goose_wire_derive_input::ABSENT;
-        if tagged { out.append("    if ws.format == goose_wire_model::Format.Postcard {\n"); }
+        if tagged { out.append("    if goose_wire_model::positional_variants(ws.format) {\n"); }
         native_header(out, graph, plan, meta, side, shape, false);
         if tagged {
             let adjacent = goose_wire_derive_input::member(side, node.policy, "content") != goose_wire_derive_input::ABSENT;
@@ -415,7 +415,7 @@ fn writer(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
         }
         let identifiers = identifier(side, node.policy);
         if !untagged {
-            if !external || identifiers { out.append("    if ws.format == goose_wire_model::Format.Postcard {\n"); }
+            if !external || identifiers { out.append("    if goose_wire_model::positional_variants(ws.format) {\n"); }
             if unit {
                 native_header(out, graph, plan, meta, side, shape, true);
                 out.append("    return true;\n");
@@ -590,7 +590,7 @@ fn reader(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wir
         return true;
     }
     if identifier(side, node.policy) || goose_wire_derive_input::member(side, node.policy, "tag") != goose_wire_derive_input::ABSENT {
-        out.append("    if cursor.value.owner.format == goose_wire_model::Format.Postcard {\n");
+        out.append("    if goose_wire_model::positional_variants(cursor.value.owner.format) {\n");
         external_reader(out, graph, plan, meta, side, id, true);
         out.append("    }\n");
     }

@@ -538,8 +538,9 @@ fn event_value<P>(operation: Stream<P>&, ws: goose_wire_workspace::DecodeWorkspa
         token = projected;
     }
     let compound = goose_wire_model::compound(token.kind);
-    if (compound || byte_array) && operation.event_frames.len as u64 >= ws.limits.depth {
-        goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "event output depth exceeded");
+    let bignum = operation.target == goose_wire_model::Format.CBOR && goose_wire_cbor::needs_bignum(token);
+    if (compound || byte_array || bignum) &&
+       !goose_wire_workspace::output_depth(ws, operation.event_frames.len as u64, 1) {
         event_error_path(operation, ws, index, true);
         return false;
     }

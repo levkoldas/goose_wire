@@ -64,7 +64,7 @@ fn install_host_key(secret: const u8[:]) -> bool {
 fn ensure_host_key() -> u64, bool {
     if !host_key_initialized() {
         var secret: u8[16] = [0; 16];
-        if !secure_random(secret) || !install_host_key(secret) { return 0, false; }
+        if !random_bytes(secret) || !install_host_key(secret) { return 0, false; }
     }
     return host_key_binding, true;
 }

@@ -50,13 +50,6 @@ fn fail(visitor: Visitor&, doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_
     goose_wire_json::fail(visitor.parser, doc, ws, category, detail);
     return failed(visitor, doc, ws);
 }
-fn clear_item(doc: goose_wire_tape::DocumentOwner&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
-    if goose_wire_tape::reset(doc, ws) { return true; }
-    // Epoch exhaustion still unpublishes the owner. Reclaim its billed storage
-    // even though that owner can never be used for another callback.
-    if !goose_wire_tape::truncate(doc, ws, 0, 0, 0) { return false; }
-    return false;
-}
 // There is one retained root record plus the unfinished item. Publishing copies
 // the validated item exactly once; both copies and their source spans are charged
 // simultaneously. Capacity may retain the largest historical item, not the sum.
@@ -84,7 +77,7 @@ fn deliver_item<V, S, F>(visitor: V&, doc: goose_wire_tape::DocumentOwner&,
     if copied { copied = goose_wire_tape::append_document_bytes(itemdoc, doc, ws, visitor.parser.offset); }
     if copied { copied = goose_wire_tape::finalize(itemdoc, ws); }
     if !copied {
-        if !clear_item(itemdoc, ws) { return false; }
+        if !goose_wire_tape::reset(itemdoc, ws) { return false; }
         visitor.item_epoch = itemdoc.epoch;
         return false;
     }
@@ -94,7 +87,7 @@ fn deliver_item<V, S, F>(visitor: V&, doc: goose_wire_tape::DocumentOwner&,
     if !goose_wire_workspace::reset(itemws) {
         ws.error = itemws.error;
         ws.state = itemws.state;
-        if !clear_item(itemdoc, ws) { return false; }
+        if !goose_wire_tape::reset(itemdoc, ws) { return false; }
         visitor.item_epoch = itemdoc.epoch;
         return false;
     }
@@ -128,7 +121,7 @@ fn deliver_item<V, S, F>(visitor: V&, doc: goose_wire_tape::DocumentOwner&,
     } else {
         goose_wire_workspace::fail(ws, goose_wire_error::Category.APIState, visitor.parser.offset, "callback changed its scoped owner or workspace");
     }
-    let reset = clear_item(itemdoc, ws);
+    let reset = goose_wire_tape::reset(itemdoc, ws);
     visitor.item_epoch = itemdoc.epoch;
     visitor.item_generation = itemws.generation;
     // The hook has run exactly once, including when it rejects the item.

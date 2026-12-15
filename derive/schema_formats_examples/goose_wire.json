@@ -1,0 +1,4 @@
+{
+  "formats": ["protobuf", "thrift", "avro", "flatbuffers", "capnproto"],
+  "types": {}
+}

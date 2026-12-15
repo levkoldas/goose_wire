@@ -8,10 +8,11 @@ import unicode;
 import integer;
 import number;
 import json_format;
+import avl;
 
 // Names are compared after the one deterministic JSON escaping pass. Thus all
 // decoded Text keys, including names unknown to generated codecs, share a table.
-struct Key { offset: u64, length: u64, hash: u64 }
+struct Key { offset: u64 = 0, length: u64 = 0, left: u32 = 0, right: u32 = 0, height: u8 = 1 }
 root struct Encoder {
     output: u8[>..<] = [],
     options: goose_wire_json::WriteOptions = goose_wire_json::WriteOptions {},
@@ -106,10 +107,6 @@ fn named(kind: u8) -> bool {
     kind == goose_wire_model::UNIT_STRUCT || kind == goose_wire_model::NEWTYPE || kind == goose_wire_model::TUPLE_STRUCT ||
     kind == goose_wire_model::STRUCT || goose_wire_json::variant_kind(kind)
 }
-fn nesting(kind: u8) -> u64 {
-    (if goose_wire_json::map_kind(kind) || goose_wire_json::sequence_kind(kind) { 1 as u64 } else { 0 as u64 }) +
-    (if goose_wire_json::variant_kind(kind) && kind != goose_wire_model::VARIANT_UNIT { 1 as u64 } else { 0 as u64 })
-}
 fn accept(encoder: Encoder&, ws: goose_wire_workspace::DecodeWorkspace&, kind: u8) -> bool {
     if !ready_event(encoder, ws) { return false; }
     if encoder.events == 0xFFFFFFFF {
@@ -151,22 +148,28 @@ fn accept(encoder: Encoder&, ws: goose_wire_workspace::DecodeWorkspace&, kind: u
     encoder.identity_open = named(kind);
     return true;
 }
-fn remember_key(encoder: Encoder&, ws: goose_wire_workspace::DecodeWorkspace&, start: u64, text: const u8[:]) -> bool {
-    let frame = ws.frames[ws.frames.len - 1];
-    var hash: u64 = 0;
-    for byte in text { hash = (hash << 5) ^ (hash >> 59) ^ byte; }
-    let length = encoder.output.len as u64 - start;
-    for i in (frame.position as i64)..encoder.keys.len {
-        if !goose_wire_workspace::work(ws, 1, 0) { return false; }
-        let key = encoder.keys[i];
-        if key.hash != hash || key.length != length { continue; }
-        if !goose_wire_workspace::work(ws, length, 0) { return false; }
-        if encoder.output[(key.offset as i64)..((key.offset + length) as i64)] == encoder.output[(start as i64)..] {
-            return goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, "duplicate decoded JSON object name");
-        }
+fn remember_key(encoder: Encoder&, ws: goose_wire_workspace::DecodeWorkspace&, start: u64) -> bool {
+    // Each key consumes one u32 event. The low half of position is the
+    // rollback mark; the high half is this object's one-based AVL root.
+    let top = ws.frames.len - 1;
+    let mark = ws.frames[top].position & 0xFFFFFFFF;
+    var id = (ws.frames[top].position >> 32) as u32;
+    var path = goose_wire_avl::Path {};
+    while id != 0 {
+        let key = encoder.keys[id - 1];
+        let order, ok = goose_wire_avl::compare(encoder.output[(start as i64)..],
+            encoder.output[(key.offset as i64)..((key.offset + key.length) as i64)], ws, 0);
+        if !ok { return false; }
+        if order == 0 { return goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, 0, "duplicate decoded JSON object name"); }
+        goose_wire_avl::descend(path, id, order > 0);
+        id = if order > 0 { key.right } else { key.left };
     }
-    if !goose_wire_workspace::reserve_component(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, storage_size(Key { 0, 0, 0 }), 0) { return false; }
-    encoder.keys.push(Key { start, length, hash });
+    let node = Key { start, encoder.output.len as u64 - start };
+    if !goose_wire_workspace::key_work(ws, path.parents.len as u64, 0) ||
+       !goose_wire_workspace::reserve_component(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, storage_size(node), 0) { return false; }
+    encoder.keys.push(node);
+    let root = goose_wire_avl::attach(encoder.keys, path);
+    ws.frames[top].position = (root as u64 << 32) | mark;
     return true;
 }
 // The destination is untouched unless a complete typed operation succeeds.
@@ -196,7 +199,7 @@ fn goose_wire_encode::begin(encoder: goose_wire_direct_json::Encoder&, ws: goose
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.UnsupportedCapability, 0, "direct JSON supports only compact and pretty model output; use the buffered JCS writer");
     }
     encoder.output.resize(0, 0);
-    encoder.keys.resize(0, goose_wire_direct_json::Key { 0, 0, 0 });
+    encoder.keys.clear();
     encoder.events = 0;
     encoder.depth = 0;
     encoder.workspace_id = ws.identity;
@@ -311,7 +314,7 @@ fn goose_wire_encode::span(encoder: goose_wire_direct_json::Encoder&, ws: goose_
         if ws.frames.len != 0 {
             let frame = ws.frames[ws.frames.len - 1];
             if goose_wire_model::associative(frame.kind) && frame.count % 2 == 1 {
-                return goose_wire_direct_json::remember_key(encoder, ws, start, value);
+                return goose_wire_direct_json::remember_key(encoder, ws, start);
             }
         }
         return true;
@@ -353,13 +356,13 @@ fn goose_wire_encode::begin_compound(encoder: goose_wire_direct_json::Encoder&, 
     if members && count > 0x7FFFFFFFFFFFFFFF {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.Range, 0, "compound count overflow");
     }
+    if goose_wire_json::variant_kind(kind) && !goose_wire_workspace::admit_extent(ws, 0, 1, ws.limits.members, 0,
+            "JSON variant wrapper exceeds member budget") { return false; }
     if exact && ((goose_wire_direct_json::wrapper(kind) && count != 1) || count > (if members { ws.limits.members } else { ws.limits.elements })) {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidLength, 0, "invalid exact compound count");
     }
-    let depth = goose_wire_direct_json::nesting(kind);
-    if !goose_wire_model::within(encoder.depth, depth, ws.limits.depth) {
-        return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, "JSON output nesting depth exceeded");
-    }
+    let depth = goose_wire_model::compound_nesting(kind, goose_wire_model::Format.JSON);
+    if !goose_wire_workspace::output_depth(ws, encoder.depth, depth) { return false; }
     if !goose_wire_direct_json::accept(encoder, ws, kind) { return false; }
     let children = count * (if members { 2 } else { 1 });
     if !goose_wire_workspace::push_frame(ws, goose_wire_workspace::Frame {
@@ -367,7 +370,6 @@ fn goose_wire_encode::begin_compound(encoder: goose_wire_direct_json::Encoder&, 
         position: encoder.keys.len as u64
     }, 0) { return false; }
     encoder.depth += depth;
-    ws.accounting.max_depth = max(ws.accounting.max_depth, encoder.depth as u32);
     if goose_wire_json::variant_kind(kind) { encoder.variant_pending = true; return true; }
     if members { return goose_wire_direct_json::emit_byte(encoder, ws, '{'); }
     if goose_wire_json::sequence_kind(kind) { return goose_wire_direct_json::emit_byte(encoder, ws, '['); }
@@ -387,7 +389,7 @@ fn goose_wire_encode::identity(encoder: goose_wire_direct_json::Encoder&, ws: go
     encoder.variant_pending = false;
     if encoder.last_kind == goose_wire_model::VARIANT_UNIT { return goose_wire_direct_json::string(encoder, ws, variant_name); }
     if goose_wire_json::variant_kind(encoder.last_kind) {
-        let outer_depth = encoder.depth - goose_wire_direct_json::nesting(encoder.last_kind) + 1;
+        let outer_depth = encoder.depth - goose_wire_model::compound_nesting(encoder.last_kind, goose_wire_model::Format.JSON) + 1;
         if !goose_wire_direct_json::emit_byte(encoder, ws, '{') || !goose_wire_direct_json::newline(encoder, ws, outer_depth) ||
            !goose_wire_direct_json::string(encoder, ws, variant_name) || !goose_wire_direct_json::emit_byte(encoder, ws, ':') { return false; }
         if encoder.options.style == goose_wire_json::Style.Pretty && !goose_wire_direct_json::emit_byte(encoder, ws, ' ') { return false; }
@@ -410,17 +412,16 @@ fn goose_wire_encode::end_compound(encoder: goose_wire_direct_json::Encoder&, ws
         if frame.count != 0 && !goose_wire_direct_json::newline(encoder, ws, encoder.depth - 1) { return false; }
         if !goose_wire_direct_json::emit_byte(encoder, ws, if goose_wire_json::map_kind(frame.kind) { '}' } else { ']' }) { return false; }
     }
-    encoder.depth -= goose_wire_direct_json::nesting(frame.kind);
+    encoder.depth -= goose_wire_model::compound_nesting(frame.kind, goose_wire_model::Format.JSON);
     if goose_wire_json::variant_kind(frame.kind) {
         if !goose_wire_direct_json::newline(encoder, ws, encoder.depth) || !goose_wire_direct_json::emit_byte(encoder, ws, '}') { return false; }
     }
-    let removed = encoder.keys.len as u64 - frame.position;
-    encoder.keys.resize(frame.position as i64, goose_wire_direct_json::Key { 0, 0, 0 });
+    let mark = frame.position & 0xFFFFFFFF;
+    let removed = (encoder.keys.len as u64 - mark) * storage_size(goose_wire_direct_json::Key {});
+    encoder.keys.resize(mark as i64, goose_wire_direct_json::Key {});
     ws.frames.resize(ws.frames.len - 1, goose_wire_workspace::Frame {});
-    if !goose_wire_workspace::release_component(ws, goose_wire_model::MemoryComponent.DuplicateIndexes,
-        removed * storage_size(goose_wire_direct_json::Key { 0, 0, 0 }), false, 0) { return false; }
-    ws.accounting.scratch_bytes -= 30 + removed * 24;
-    return true;
+    return goose_wire_workspace::release_component_scratch(ws, goose_wire_model::MemoryComponent.DuplicateIndexes, removed, 0) &&
+        goose_wire_workspace::release_scratch(ws, storage_size(frame), 0);
 }
 fn goose_wire_encode::finish(encoder: goose_wire_direct_json::Encoder&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
     if !goose_wire_direct_json::ready_event(encoder, ws) { return false; }
@@ -442,7 +443,7 @@ fn goose_wire_encode::abort(encoder: goose_wire_direct_json::Encoder&, ws: goose
     }
     if !goose_wire_workspace::release_result(ws, encoder.output.len as u64, 0) { return false; }
     encoder.output.resize(0, 0);
-    encoder.keys.resize(0, goose_wire_direct_json::Key { 0, 0, 0 });
+    encoder.keys.clear();
     if !goose_wire_workspace::restore(ws, goose_wire_workspace::Mark { 0, 0, 0, 0, 0, 0, 0, 0 }) { return false; }
     encoder.complete = true;
     let category = if ws.error.category == goose_wire_error::Category.None { goose_wire_error::Category.Cancelled } else { ws.error.category };

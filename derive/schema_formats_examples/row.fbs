@@ -1,0 +1,7 @@
+table Row {
+  delta:int;
+  active:bool;
+  name:string (required);
+}
+root_type Row;
+file_identifier "ROW1";

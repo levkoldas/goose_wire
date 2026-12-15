@@ -5,7 +5,6 @@ import .input;
 import .graph;
 import .policy;
 import .emit;
-import .derive;
 import .conversion;
 import .backend;
 import .resume;
@@ -62,7 +61,7 @@ fn decoder(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wi
     }
     if owned { out.append("    }\n    }\n"); }
     for format_name in ["json", "cbor", "msgpack", "postcard"] {
-        if !goose_wire_derive::selected_format(side, format_name) { continue; }
+        if !goose_wire_derive_policy::selected_format(side, format_name) { continue; }
         let parser = if format_name == "json" { "goose_wire_json" } else if format_name == "cbor" { "goose_wire_cbor_stream" } else if format_name == "msgpack" { "goose_wire_msgpack_stream" } else { "goose_wire_postcard_stream" };
         if owned { values(out, graph, meta, root); } else { out.append("    {\n"); }
         format(out, "    var parser = ", parser, "::Parser {};\n    var decode_document = goose_wire_tape::DocumentOwner {};\n    var codec_ws = goose_wire_workspace::DecodeWorkspace {};\n    var ws = goose_wire_workspace::DecodeWorkspace {};\n");
@@ -104,27 +103,27 @@ fn witness(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_wi
     out.append("namespace goose_wire_derive_validation_witness;\nimport std;\nimport "); out.append(crate[..crate_end]); out.append(" from "); goose_wire_derive_input::literal(out, runtime);
     format(out, ";\nimport .", staged_module, ".codecs;\n");
     for module in ["model", "error", "workspace", "tape", "descriptor", "schema", "raw", "borrowed", "stream"] { format(out, "import ", crate, ".", module, ";\n"); }
-    if goose_wire_derive::selected_format(side, "json") { format(out, "import ", crate, ".direct_json;\nimport ", crate, ".json_format;\nimport ", crate, ".json_items;\n"); }
+    if goose_wire_derive_policy::selected_format(side, "json") { format(out, "import ", crate, ".direct_json;\nimport ", crate, ".json_format;\nimport ", crate, ".json_items;\n"); }
     for format_name in ["cbor", "msgpack", "postcard"] {
-        if goose_wire_derive::selected_format(side, format_name) { format(out, "import ", crate, ".direct_binary;\nimport ", crate, ".binary_items;\nimport ", crate, ".", format_name, "_stream;\n"); }
+        if goose_wire_derive_policy::selected_format(side, format_name) { format(out, "import ", crate, ".direct_binary;\nimport ", crate, ".binary_items;\nimport ", crate, ".", format_name, "_stream;\n"); }
     }
     // These are real buffering/counting consumers in a check-only harness, not
     // fabricated native T values or callbacks published in the runtime product.
     out.append("fn validation_poll(bytes: u8[>..]&, input: const u8[:]) -> goose_wire_stream::SinkPoll {\n    bytes.append(input);\n    return goose_wire_stream::SinkPoll { input.len as u64, goose_wire_stream::PollStatus.Ready };\n}\nfn validation_item<T>(count: u64&, value: const T&, ws: goose_wire_workspace::DecodeWorkspace&) -> bool {\n    count += 1;\n    return ws.error.category == goose_wire_error::Category.None;\n}\nfn ::main() {\n    var ws = goose_wire_workspace::DecodeWorkspace {};\n    let limits = goose_wire_model::Limits {};\n    var document = goose_wire_tape::DocumentOwner {};\n    let value_ref = goose_wire_tape::ValueRef { document, document.epoch, 0 };\n    var lease = goose_wire_raw::InputLease { \"\", goose_wire_model::issue_identity() };\n    var retained = goose_wire_borrowed::RetainedTextOwner {};\n    var descriptors = goose_wire_descriptor::DescriptorGraph {};\n    var options = goose_wire_schema::Options {};\n    var schema = goose_wire_schema::Export {};\n");
-    if goose_wire_derive::selected_format(side, "model") { describe(out, "Model", "0"); describe(out, "Model", "0", true); }
-    if goose_wire_derive::selected_format(side, "json") { describe(out, "JSON", "1"); describe(out, "JSON", "2"); }
-    if goose_wire_derive::selected_format(side, "cbor") { describe(out, "CBOR", "1"); describe(out, "CBOR", "2"); }
-    if goose_wire_derive::selected_format(side, "msgpack") { describe(out, "MessagePack", "1"); describe(out, "MessagePack", "2"); }
-    if goose_wire_derive::selected_format(side, "postcard") { describe(out, "Postcard", "0"); }
+    if goose_wire_derive_policy::uses_model(side) { describe(out, "Model", "0"); describe(out, "Model", "0", true); }
+    if goose_wire_derive_policy::selected_format(side, "json") { describe(out, "JSON", "1"); describe(out, "JSON", "2"); }
+    if goose_wire_derive_policy::selected_format(side, "cbor") { describe(out, "CBOR", "1"); describe(out, "CBOR", "2"); }
+    if goose_wire_derive_policy::selected_format(side, "msgpack") { describe(out, "MessagePack", "1"); describe(out, "MessagePack", "2"); }
+    if goose_wire_derive_policy::selected_format(side, "postcard") { describe(out, "Postcard", "0"); }
     for root in graph.roots {
         var name: u8[>..] = []; goose_wire_derive_emit::public_name(name, graph, meta, root);
         format(out, "    goose_wire_generated::descriptor_", name, "();\n    goose_wire_generated::schema_", name, "(schema, descriptors, options, goose_wire_schema::Direction.Serialization, ws, limits);\n");
         if graph.nodes[root].serialize {
-            if goose_wire_derive::selected_format(side, "model") { encoder(out, graph, meta, root, "goose_wire_tape::DocumentOwner", false); }
-            if goose_wire_derive::selected_format(side, "json") { encoder(out, graph, meta, root, "goose_wire_direct_json::Encoder", true); }
-            if goose_wire_derive::selected_format(side, "cbor") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR>", true); }
-            if goose_wire_derive::selected_format(side, "msgpack") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack>", true); }
-            if goose_wire_derive::selected_format(side, "postcard") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::Postcard>", true); }
+            if goose_wire_derive_policy::uses_model(side) { encoder(out, graph, meta, root, "goose_wire_tape::DocumentOwner", false); }
+            if goose_wire_derive_policy::selected_format(side, "json") { encoder(out, graph, meta, root, "goose_wire_direct_json::Encoder", true); }
+            if goose_wire_derive_policy::selected_format(side, "cbor") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::CBOR>", true); }
+            if goose_wire_derive_policy::selected_format(side, "msgpack") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::MessagePack>", true); }
+            if goose_wire_derive_policy::selected_format(side, "postcard") { encoder(out, graph, meta, root, "goose_wire_direct_binary::Encoder<goose_wire_direct_binary::Postcard>", true); }
         }
         if graph.nodes[root].deserialize { decoder(out, graph, meta, side, root); }
     }

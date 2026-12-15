@@ -290,7 +290,7 @@
         "Arithmetic: explicit wrapping u64 Goose state and rotations implement SipHash-2-4-64 only; no configurable rounds, 128-bit SipHash output, HalfSipHash or debug tracing.",
         "Input handling: replace C full-word loop/fallthrough tail switch with incremental byte accumulation; compress every eight bytes; finish combines remaining tail with (length & 255)<<56. Input and key byte order remain little-endian.",
         "Output: return a u64 instead of writing eight output bytes; normalized vectors preserve official little-endian bytes and supply their u64 interpretation.",
-        "Ownership: worker-local immutable host secret installation and nonsecret binding identity; host entropy sourced by secure_random, no secret getter; host_hash work-admission callback runs before bounded byte steps. These wrappers are local integration, not upstream code.",
+        "Ownership: worker-local immutable host secret installation and nonsecret binding identity; host entropy sourced by the Goose os library's random_bytes, no secret getter; host_hash work-admission callback runs before bounded byte steps. These wrappers are local integration, not upstream code.",
         "Tables/vectors: no algorithm tables; preserve entire official vectors.h, test.c and implementation/license. Extract all 64 vectors_sip64 rows with exact key/input construction from test.c; local known_vectors currently covers only lengths 0..16, so runner independently covers 0..63."
       ],
       "preserved_vectors": [

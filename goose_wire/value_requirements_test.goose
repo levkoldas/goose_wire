@@ -359,8 +359,35 @@ fn direct_materialization() {
         }
     }
 }
+fn indexed_prefix_limits() {
+    var doc = goose_wire_tape::DocumentOwner {};
+    var parser = goose_wire_workspace::DecodeWorkspace {};
+    var input: u8[>..] = "{\"";
+    input.resize(259, 'a');
+    input.append("\":true}");
+    assert(goose_wire_json::parse_document(input, doc, parser));
+    var index = goose_wire_value::TextIndex { goose_wire_tape::root(doc) };
+    assert(goose_wire_value::build_index(index, parser));
+    var key: u8[257] = ['a'; 257];
+    for position in [0, 7, 8, 127, 128, 255, 256, 257] {
+        if position < key.len { key[position] = 'b'; }
+        let required = min(position + 1, key.len) as u64;
+        for short in [false, true] {
+            var ws = goose_wire_workspace::DecodeWorkspace {};
+            ws.limits.key_work = required - (if short { 1 } else { 0 });
+            let value, found = goose_wire_value::lookup(index, key, ws);
+            assert(ws.accounting.key_work == ws.limits.key_work);
+            assert(found == (!short && position == key.len));
+            if found { assert(value.index == 2); }
+            if short { assert(ws.error.category == goose_wire_error::Category.LimitExceeded && ws.error.offset == required - 1); }
+            else { assert(ws.error.category == goose_wire_error::Category.None); }
+        }
+        if position < key.len { key[position] = 'a'; }
+    }
+}
 fn main() {
     replay_limits();
+    indexed_prefix_limits();
     leased_sources(); raw_tokens_are_not_wire(); rounded_and_lossless(); tagged_words_and_auxiliary_names(); observed_extension_provenance(); checked_tape_extents(); optional_text_index(); materialization_cancellation(); direct_materialization();
     print("native leased provenance, owned-copy summaries, raw-wire rejection, lossless floats and tagged-word boundaries passed");
 }

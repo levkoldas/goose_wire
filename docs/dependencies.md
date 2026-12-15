@@ -1,4 +1,8 @@
-# Setting up goose_wire dependencies
+# Development and verification dependencies
+
+For application development, use the [Python-free build](build.md#application-build)
+instead. The steps here install the inputs for the locked development build
+and verification tools. An existing patched `compiler/` is verified and reused.
 
 Run these commands from the repository root on Linux x86_64. You need Git,
 CPython 3.14.10 with `venv` and pip, and network access to GitHub and PyPI.
@@ -25,7 +29,7 @@ inputs, which are not part of a goose_wire clone:
 | --- | --- |
 | `compiler/` | Upstream Goose at `compiler.base_commit`, with [the compiler patch](../tools/compiler.patch) applied to the working tree. The resulting source digest must match `compiler.patched_tree_sha256`. |
 | `fixtures/JSONTestSuite/`, `fixtures/json-schema-suite/`, `fixtures/softfloat/` | Each upstream commit, Git tree, file count and source digest. |
-| `goose-v2026.4-linux-x64/` | The [official Goose v2026.4 Linux x64 archive](https://github.com/aardappel/goose/releases/tag/v2026.4) SHA256 before extraction, then the entire extracted inventory, file count, executable permission and `goose` binary SHA256. |
+| `goose-v2026.6-linux-x64/` | The [official Goose v2026.6 Linux x64 archive](https://github.com/aardappel/goose/releases/tag/v2026.6) SHA256 before extraction, then the entire extracted inventory, file count, executable permission and `goose` binary SHA256. |
 
 The Git checkouts have detached heads and shallow history. **The compiler is
 intentionally dirty.** Do not reset or clean it: the patch includes new files
@@ -57,7 +61,7 @@ PY
 .venv/bin/python -m pip check
 ```
 
-Continue with the [native build](build.md). Bootstrapping does not populate
+Continue with the [development build](build.md#build-and-generate). Bootstrapping does not populate
 Cargo, Go or benchmark reference caches.
 
 ## Verify or resume

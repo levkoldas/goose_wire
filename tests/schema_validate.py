@@ -10,8 +10,7 @@ of runtime Goose codec acceptance for approximate/opaque nodes.
 
 Example, from the repository root (bash pipefail prevents hidden Goose failure):
   set -o pipefail
-  goose-v2026.4-linux-x64/goose goose_wire/schema_test.goose \
-    --stdlib goose-v2026.4-linux-x64/stdlib | \
+  compiler/build/reproducible/goose run goose_wire/schema_test.goose --offline | \
     python tests/schema_validate.py --suite /path/to/JSON-Schema-Test-Suite
 """
 

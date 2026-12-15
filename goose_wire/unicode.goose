@@ -42,21 +42,32 @@ fn json_ascii_block(input: const u8[:], at: i64) -> bool {
         ((word - 0x2020202020202020) & ~word & 0x8080808080808080) == 0 &&
         !zero_byte(word ^ 0x2222222222222222) && !zero_byte(word ^ 0x5C5C5C5C5C5C5C5C);
 }
-fn validate(input: const u8[:]) -> bool {
+// Return the first malformed lead byte, or the extent of a valid slice.
+// Skip two ASCII words at a time without reading past the slice.
+fn valid_prefix(input: const u8[:]) -> i64 {
     var position: i64 = 0;
     while position < input.len {
-        if input.len - position >= 8 && (binary::u64le(input, position) & 0x8080808080808080) == 0 {
-            position += 8;
+        if input[position] < 0x80 {
+            while input.len - position >= 16 &&
+                  ((binary::u64le(input, position) | binary::u64le(input, position + 8)) & 0x8080808080808080) == 0 {
+                position += 16;
+            }
+            if input.len - position >= 8 && (binary::u64le(input, position) & 0x8080808080808080) == 0 {
+                position += 8;
+            }
+            while position < input.len && input[position] < 0x80 { position++; }
             continue;
         }
         let scalar, next, ok = scan_scalar(input, position);
-        if !ok { return false; }
+        if !ok { return position; }
         position = next;
     }
-    return true;
+    return position;
 }
-// RFC 3629 validation with package-owned work/cancellation boundaries. The
-// largest completed block is eight bytes (ASCII) or four bytes (one scalar).
+fn validate(input: const u8[:]) -> bool { valid_prefix(input) == input.len }
+// Admit and probe whole blocks rather than every scalar. Move a boundary
+// back at most three bytes; a longer continuation run is malformed and must
+// be diagnosed by the decoder, not skipped by the boundary search.
 fn validate_text(input: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&, offset: u64 = 0) -> bool {
     if !goose_wire_model::within(offset, input.len as u64, 0xFFFFFFFFFFFFFFFF) {
         return goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, offset, "text source offset range overflows u64");
@@ -64,23 +75,27 @@ fn validate_text(input: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&,
     if input.len == 0 { return goose_wire_workspace::work(ws, 0, offset); }
     var at: i64 = 0;
     while at < input.len {
-        if input.len - at >= 8 && (binary::u64le(input, at) & 0x8080808080808080) == 0 {
-            if !goose_wire_workspace::work(ws, 8, offset + at as u64) { return false; }
-            at += 8;
-            if !goose_wire_workspace::cancellation_probe(ws, 8, offset + at as u64) { return false; }
-            continue;
+        var end = at + min(goose_wire_model::CANCELLATION_PROBE_WORK as i64, input.len - at);
+        if !goose_wire_model::within(ws.accounting.work, (end - at) as u64, ws.limits.work) {
+            // Preserve the first error when an invalid scalar precedes the budget boundary.
+            let first = input[at];
+            let width = if first >= 0xC2 && first <= 0xDF { 2 }
+                else if first >= 0xE0 && first <= 0xEF { 3 }
+                else if first >= 0xF0 && first <= 0xF4 { 4 } else { 1 };
+            end = at + min(width, input.len - at);
+        } else if end < input.len && (input[end] & 0xC0) == 0x80 {
+            var lead = end - 1;
+            while lead > end - 3 && (input[lead] & 0xC0) == 0x80 { lead--; }
+            if input[lead] >= 0xC2 && input[lead] <= 0xF4 { end = lead; }
         }
-        let first = input[at];
-        let count: u64 = if first >= 0xC2 && first <= 0xDF { 2 }
-            else if first >= 0xE0 && first <= 0xEF { 3 }
-            else if first >= 0xF0 && first <= 0xF4 { 4 } else { 1 };
+        let count = (end - at) as u64;
         if !goose_wire_workspace::work(ws, count, offset + at as u64) { return false; }
-        let scalar, next, valid = scan_scalar(input, at);
-        if !valid {
-            return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidText, offset + at as u64, "text is not scalar UTF-8");
+        let valid = valid_prefix(input[at..end]) as u64;
+        if !goose_wire_workspace::cancellation_probe(ws, valid, offset + at as u64 + valid) { return false; }
+        if valid != count {
+            return goose_wire_workspace::fail(ws, goose_wire_error::Category.InvalidText, offset + at as u64 + valid, "text is not scalar UTF-8");
         }
-        at = next;
-        if !goose_wire_workspace::cancellation_probe(ws, count, offset + at as u64) { return false; }
+        at = end;
     }
     return true;
 }

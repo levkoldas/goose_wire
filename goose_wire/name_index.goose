@@ -1,5 +1,6 @@
 namespace goose_wire_name_index;
 import std;
+import binary;
 import model;
 import error;
 import workspace;
@@ -46,21 +47,36 @@ fn bind(ws: goose_wire_workspace::DecodeWorkspace&) -> bool {
 fn hash(bytes: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&, offset: u64) -> u64, bool {
     return goose_wire_siphash::host_hash(bytes, ws, offset, goose_wire_workspace::key_work);
 }
+// Compare within both remaining budgets. Equal machine words skip eight
+// bytes; a differing word is resolved bytewise so only the common prefix
+// and the first mismatch are charged. No read crosses the admitted window.
+fn compare_bytes(a: const u8[:], b: const u8[:], ws: goose_wire_workspace::DecodeWorkspace&,
+                 offset: u64, relative: bool) -> i32, bool {
+    if !goose_wire_workspace::key_work(ws, if relative { 0 } else { 1 }, offset) { return 0, false; }
+    let length = min(a.len, b.len);
+    var at: i64 = 0;
+    while at < length {
+        let room = min(ws.limits.work - ws.accounting.work, ws.limits.key_work - ws.accounting.key_work);
+        let start = at;
+        let end = at + min(min(room, 128) as i64, length - at);
+        let origin = if relative { at as u64 } else { offset };
+        if at == end { return 0, goose_wire_workspace::key_work(ws, 1, origin); }
+        while end - at >= 8 && binary::u64le(a, at) == binary::u64le(b, at) { at += 8; }
+        while at < end && a[at] == b[at] { at++; }
+        let different = at < end;
+        let spent = (at - start) as u64 + (if different { 1 } else { 0 });
+        if !goose_wire_workspace::key_work(ws, spent, origin) ||
+           !goose_wire_workspace::cancellation_probe(ws, spent, if relative { origin + spent } else { offset }) { return 0, false; }
+        if different { return if a[at] < b[at] { -1 } else { 1 }, true; }
+    }
+    return if a.len < b.len { -1 } else if a.len > b.len { 1 } else { 0 }, true;
+}
 fn compare(owner: goose_wire_tape::DocumentOwner&, left: u32, right: u32,
            ws: goose_wire_workspace::DecodeWorkspace&, offset: u64) -> i32, bool {
-    if !goose_wire_workspace::key_work(ws, 1, offset) { return 0, false; }
     let a = owner.tokens[left as i64];
     let b = owner.tokens[right as i64];
-    for i in 0..min(a.b, b.b) as i64 {
-        if !goose_wire_workspace::key_work(ws, 1, offset) { return 0, false; }
-        let x = owner.bytes[a.a as i64 + i];
-        let y = owner.bytes[b.a as i64 + i];
-        if x < y { return -1, true; }
-        if x > y { return 1, true; }
-    }
-    if a.b < b.b { return -1, true; }
-    if a.b > b.b { return 1, true; }
-    return 0, true;
+    return compare_bytes(owner.bytes[(a.a as i64)..((a.a + a.b) as i64)],
+                         owner.bytes[(b.a as i64)..((b.a + b.b) as i64)], ws, offset, false);
 }
 fn duplicate(ws: goose_wire_workspace::DecodeWorkspace&, token: u32, offset: u64) -> bool {
     goose_wire_workspace::fail(ws, goose_wire_error::Category.DuplicateField, offset, "duplicate decoded object name");

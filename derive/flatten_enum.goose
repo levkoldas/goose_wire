@@ -87,7 +87,7 @@ fn helpers(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wi
                 out.append("    },\n");
             }
             out.append("    }\n}\n\n");
-            format(out, "fn flat_enum_emit_", id, "<E>(doc: E&, ws: goose_wire_workspace::DecodeWorkspace&, value: "); goose_wire_derive_emit::type_name(out, graph, meta, id); out.append("&, flags: const bool[:], flag_index: i64&, names: goose_wire_capture::OutputName[>..]&) -> bool {\n    match value {\n");
+            format(out, "fn flat_enum_emit_", id, "<E>(doc: E&, ws: goose_wire_workspace::DecodeWorkspace&, value: "); goose_wire_derive_emit::type_name(out, graph, meta, id); out.append("&, flags: const bool[:], flag_index: i64&, names: goose_wire_capture::OutputNames&) -> bool {\n    match value {\n");
             for shape, index in plan.shapes {
                 if shape.type_id != id { continue; }
                 arm(out, meta, node, shape);

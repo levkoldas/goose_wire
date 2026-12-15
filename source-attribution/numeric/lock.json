@@ -3,7 +3,8 @@
   "component_group": "numeric",
   "go_revision": "194de8fbfaf4c3ed54e1a3c1b14fc67a830b8d95",
   "go_tag": "go1.23.4",
-  "compiler_revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
+  "compiler_revision": "34cdaa04f3c2577c987ac957cdbb84ceae07b7e5",
+  "preserved_compiler_revision": "d92c4315eb6be2ba12fc8052ed5a44cc0cf27826",
   "licenses": [
     {
       "id": "BSD-3-Clause",
@@ -224,6 +225,7 @@
         "Translate ryuFtoaShortest, computeBounds, mult64bitPow10, mult128bitPow10, divisibleByPower5 and rounding/end-point logic into Goose; extract IEEE mantissa/exponent from unsigned magnitude bits. Only positive finite nonzero magnitudes enter shortest.",
         "Unify binary32 and binary64 shortest logic using a narrow flag and u64 arithmetic. Replace Go ryuDigits/ryuDigits32/divmod1e9 split-digit optimizations with one u64 interval digit-removal loop and decimal digit extraction; remove fixed-precision Ryu entrypoints and unrelated Go APIs.",
         "Replace Go decimalSlice mutation with explicit caller-owned output slice plus returned digit count and decimal-point reference. Stack u8[17] holds digits; this module creates no dynamic arrays.",
+        "Use the public Goose mul_wide and add_carry primitives for interval products and the middle limb of the 192-bit product.",
         "Reuse compiler-generated POW10_128 instead of embedding the upstream table. Go rows are low/high; local rows are high/low. For q<0, round the selected 64-bit or 128-bit multiplier upward locally by adding one to high or low respectively. q==0 is an exact shift; preserve exact-product flags, divisibility corrections, endpoint parity and ties-to-even.",
         "Keep digit selection separate from original Goose output policies: ordinary formatter retains -0.0 and .0 and its exponent thresholds; JCS uses ECMAScript/RFC8785 thresholds and collapses signed zero. Nonfinite values are rejected before output mutation."
       ],
@@ -353,7 +355,7 @@
       ],
       "modifications": [
         "Translate eiselLemire32 to unsigned binary32 result bits plus settled boolean; sign handling, zero handling and lexical validation move to parse_f32. Normalized multiplication remains u64, including 0x3FFFFFFFFF ambiguity mask and 25-to-24-bit rounding.",
-        "Replace math/bits.Mul64 with float_text::mul_wide; change low/high table indexing to compiler high/low ordering. Use signed exponent bounds instead of unsigned retExp2 subtraction idiom.",
+        "Replace math/bits.Mul64 with Goose's public mul_wide and merge partial products with add_carry. Test unsigned addition overflow against the complemented addend. Change low/high table indexing to compiler high/low ordering. Use signed exponent bounds instead of unsigned retExp2 subtraction idiom.",
         "Perform target binary32 Clinger multiply/divide only for exactly representable mantissa <=2**24 and decimal exponent -10..10. No binary64 parse-and-cast fallback; unsettled products, subnormals, overflow and long significands go to the original exact rational path.",
         "All mutable fallback storage belongs to DecodeWorkspace; work admission and errors are handled by goose_wire rather than Go allocation or NumError."
       ],
@@ -441,7 +443,7 @@
           "path": "source-attribution/numeric/upstream/goose-d92c4315eb6be2ba12fc8052ed5a44cc0cf27826/stdlib/std.goose",
           "sha256": "14fca8c7ebfe4cf43f18dab403a45a6812711850851d908a794a58e78b195050",
           "license": "Apache-2.0; Go BSD-3-Clause also retained for Go-derived algorithm portions",
-          "role": "actual called compiler float_text::eisel_lemire and mul_wide implementation"
+          "role": "historical source of the compiler float_text::eisel_lemire and float_text::mul_wide implementations"
         }
       ],
       "local_files": [
@@ -467,7 +469,7 @@
         }
       ],
       "modifications": [
-        "The serializer calls the existing compiler stdlib Eisel-Lemire implementation directly, not a separately copied binary64 implementation in goose_wire. The exact compiler source at the discovered compiler revision is preserved.",
+        "The serializer calls the compiler stdlib float_text::eisel_lemire directly. Its implementation and internal float_text::mul_wide are unchanged from the preserved compiler revision; the latter is distinct from the public mul_wide used by the serializer.",
         "Compiler implementation uses four base-2**32 partial products in mul_wide instead of math/bits.Mul64, table high limb first, a signed exponent accumulator and explicit lower/upper exponent checks. It constructs finite normal binary64 with ldexp(r, exp2-1075), not Go Float64frombits.",
         "Serializer scan controls token syntax and target limits, handles sign/zero, accepts only <=19 significant digits for this fast path, charges work, and uses its own exact rational fallback when the stdlib reports unsettled. It does not call compiler float_text::nearest, round_exact, compare_exact or shortest_digits."
       ],

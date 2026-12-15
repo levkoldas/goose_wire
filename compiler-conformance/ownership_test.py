@@ -22,6 +22,30 @@ def main():
     directory = Path(__file__).resolve().parent / "ownership"
     cases = [
         ("positive.goose", True, []),
+        ("../../compiler/test/lifetimes/storage_size_linear.goose", True, []),
+        ("../../compiler/test/errors_tc/storage_size_linear_dropped.goose", False, [
+            r"this linear u64 is dropped"]),
+        ("../../compiler/test/errors_tc/empty_array_storage_size.goose", False, [
+            r"cannot infer the element type of \[\]: storage_size gives it none"]),
+        ("../../compiler/test/errors_tc/storage_size_function.goose", False, [
+            r"storage_size requires a value with a runtime storage type"]),
+        ("../../compiler/test/errors_tc/store_source_recursive_slot.goose", False, [
+            r"cannot clear a while bx is still used: a reference into it was stored there"]),
+        ("../../compiler/test/errors_tc/growshrink_merged_slot_load.goose", False, [
+            r"storing a reference that may point into G, which holds a grow-shrink array"]),
+        ("../../compiler/test/errors_tc/implicit_growshrink_ref_to_slice.goose", False, [
+            r"storing a reference into items, which holds a grow-shrink array"]),
+        ("../../compiler/test/lifetimes/defer_shrink_exits.goose", True, []),
+        ("../../compiler/test/errors_tc/defer_shrink_return_callee.goose", False, [
+            r"cannot return a value that may point into xs: the defer at"]),
+        ("../../compiler/test/errors_tc/defer_shrink_return_ref.goose", False, [
+            r"cannot return a value that may point into xs: the defer at"]),
+        ("../../compiler/test/errors_tc/defer_shrink_return_global.goose", False, [
+            r"cannot return a value that may point into g: the defer at"]),
+        ("../../compiler/test/errors_tc/defer_shrink_block_tail.goose", False, [
+            r"cannot end a block with a value that may point into xs: the defer at"]),
+        ("../../compiler/test/errors_tc/defer_shrink_break_value.goose", False, [
+            r"cannot break with a value that may point into xs: the defer at"]),
         ("scratch_escape.goose", False, [r"returning a reference rooted in scratch", r"dies with this function"]),
         ("stored_grow_shrink.goose", False, [
             r"storing a reference into ws\.bytes", r"grow-shrink array",

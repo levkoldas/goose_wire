@@ -644,12 +644,9 @@ recursive fn node_summary(graph: goose_wire_derive_graph::Graph&, meta: goose_wi
 fn summary(graph: goose_wire_derive_graph::Graph&, meta: goose_wire_tape::DocumentOwner&, side: goose_wire_tape::DocumentOwner&, field: goose_wire_derive_policy::Field, encode: bool, cache: NativeFacts&, context: goose_wire_descriptor::MappingContext) -> Summary {
     return node_summary(graph, meta, side, child(side, field.policy, "as"), field.type_id, encode, cache, context);
 }
-fn mapping_name(context: goose_wire_descriptor::MappingContext) -> const u8[:] {
-    match context.format { Model => "model", JSON => "json", CBOR => "cbor", MessagePack => "messagepack", Postcard => "postcard" }
-}
 fn synthetic(runtime: goose_wire_descriptor::DescriptorGraph&, field: u32, at: u32, kind_value: u8, encode: bool, context: goose_wire_descriptor::MappingContext) -> u32 {
     let id = runtime.types.len as u32; let offset = runtime.strings.len as u64;
-    format(runtime.strings, "composition::", field, "::", at, "::", kind_value, if encode { "::out::" } else { "::in::" }, mapping_name(context), "::", context.profile, if context.model_human_readable { "::human" } else { "::binary" });
+    format(runtime.strings, "composition::", field, "::", at, "::", kind_value, if encode { "::out::" } else { "::in::" }, goose_wire_model::format_name(context.format), "::", context.profile, if context.model_human_readable { "::human" } else { "::binary" });
     runtime.types.push(goose_wire_descriptor::TypeDescriptor { id: id, kind: kind_value, name_offset: offset, name_length: runtime.strings.len as u64 - offset });
     return id;
 }
@@ -882,7 +879,7 @@ fn read_body(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, meta: goose_
     }
     out.append("    let token, ok = goose_wire_decode::peek(cursor, ws);\n    if !ok { Failure(); }\n");
     if k == "bytes" {
-        out.append("    var decoded: u8[>..] = [];\n    if token.kind == goose_wire_model::SEQUENCE && cursor.value.owner.format == goose_wire_model::Format.JSON {\n        if token.c > ws.limits.string_bytes || token.c > 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"byte array limit exceeded\"); Failure(); }\n        if !goose_wire_workspace::reserve_result(ws, token.c + 4, 0) || !goose_wire_decode::open(cursor, ws, false) { Failure(); }\n        for i in token.c {\n            let item, opened = goose_wire_decode::next_element(cursor, ws);\n            if !opened { Failure(); }\n            let byte, accepted = goose_wire_decode::unsigned(item, ws, 8);\n            if !accepted { Failure(); }\n            decoded.push(byte as u8);\n            if !goose_wire_decode::finish_child(cursor, item, ws) { Failure(); }\n        }\n        if !goose_wire_decode::close(cursor, ws) { Failure(); }\n    } else {\n        let bytes, accepted = goose_wire_decode::bytes(cursor, ws);\n        if !accepted || !goose_wire_workspace::reserve_result(ws, bytes.len as u64 + 4, 0) { Failure(); }\n        decoded.append(bytes);\n    }\n"); bytes_result(out, graph, meta, id); return;
+        out.append("    var decoded: u8[>..] = [];\n    if token.kind == goose_wire_model::SEQUENCE && goose_wire_model::json_family(cursor.value.owner.format) {\n        if token.c > ws.limits.string_bytes || token.c > 0xFFFFFFFF { goose_wire_workspace::fail(ws, goose_wire_error::Category.LimitExceeded, 0, \"byte array limit exceeded\"); Failure(); }\n        if !goose_wire_workspace::reserve_result(ws, token.c + 4, 0) || !goose_wire_decode::open(cursor, ws, false) { Failure(); }\n        for i in token.c {\n            let item, opened = goose_wire_decode::next_element(cursor, ws);\n            if !opened { Failure(); }\n            let byte, accepted = goose_wire_decode::unsigned(item, ws, 8);\n            if !accepted { Failure(); }\n            decoded.push(byte as u8);\n            if !goose_wire_decode::finish_child(cursor, item, ws) { Failure(); }\n        }\n        if !goose_wire_decode::close(cursor, ws) { Failure(); }\n    } else {\n        let bytes, accepted = goose_wire_decode::bytes(cursor, ws);\n        if !accepted || !goose_wire_workspace::reserve_result(ws, bytes.len as u64 + 4, 0) { Failure(); }\n        decoded.append(bytes);\n    }\n"); bytes_result(out, graph, meta, id); return;
     }
     if k == "optional" || k == "tagged_option" {
         if k == "optional" {

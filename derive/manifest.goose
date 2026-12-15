@@ -43,7 +43,7 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
     var context_index: u32 = 5;
     var context_name: const u8[:] = "model";
     for name, index in ["json", "cbor", "msgpack", "postcard"] {
-        if goose_wire_derive_resume::selected_format(side, name) {
+        if goose_wire_derive_policy::selected_format(side, name) {
             context_name = name; context_index = if index == 3 { 4 } else { index as u32 }; break;
         }
     }
@@ -75,6 +75,22 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
     format(out, "],\n\"generator_work\":", graph.work, ",\"components\":", graph.components, ",\n\"transport\":\"statically-dispatched-encoder-roots-and-validated-document-cursors\",\n\"direct_backend_codegen\":true,\n\"source_map\":");
     goose_wire_derive_source_map::manifest(out, generated, meta);
     out.append(",\n\"runtime_crate\":"); quote(out, goose_wire_derive_policy::crate_name(graph, side));
+    out.append(",\n\"document_formats\":[");
+    let formats = goose_wire_derive_input::member(side, 0, "formats");
+    if formats != goose_wire_derive_input::ABSENT {
+        var at = formats + 1;
+        var comma = false;
+        while at < side.tokens[formats].next {
+            let name = goose_wire_derive_input::text(side, at);
+            if goose_wire_derive_policy::document_format(name) {
+                if comma { out.push(','); }
+                quote(out, name);
+                comma = true;
+            }
+            at = side.tokens[at].next;
+        }
+    }
+    out.push(']');
     out.append(",\n\"roots\":[");
     for root, index in graph.roots {
         if index != 0 { out.push(','); }
@@ -112,7 +128,7 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
             out.append(",\"decode_state\":\"DecodeState_"); goose_wire_derive_emit::public_name(out, graph, meta, root); out.append("\",\"decode_formats\":{");
             var first_format = true;
             for format_name in ["json", "cbor", "msgpack", "postcard"] {
-                if !goose_wire_derive_resume::selected_format(side, format_name) { continue; }
+                if !goose_wire_derive_policy::selected_format(side, format_name) { continue; }
                 if !first_format { out.push(','); } first_format = false;
                 quote(out, format_name); out.append(":{\"begin\":\"begin_decode_"); out.append(format_name); out.push('_'); goose_wire_derive_emit::public_name(out, graph, meta, root);
                 out.append("\",\"feed\":\"feed_decode_"); out.append(format_name); out.push('_'); goose_wire_derive_emit::public_name(out, graph, meta, root);
@@ -121,7 +137,7 @@ fn emit(out: u8[>..]&, graph: goose_wire_derive_graph::Graph&, plan: goose_wire_
             out.push('}');
             if goose_wire_derive_resume::item_root(graph, meta, side, root) {
                 for format_name in ["json", "cbor", "msgpack", "postcard"] {
-                    if !goose_wire_derive_resume::selected_format(side, format_name) { continue; }
+                    if !goose_wire_derive_policy::selected_format(side, format_name) { continue; }
                     format(out, ",\"", format_name, "_items\":{\"feed\":\"feed_decode_", format_name, "_items_");
                     goose_wire_derive_emit::public_name(out, graph, meta, root);
                     out.append("\",\"prefix_commit\":true,\"retained_owner_before_state\":"); format(out, node.decode_borrows); out.push('}');
